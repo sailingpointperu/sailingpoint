@@ -9,7 +9,7 @@ import type { Zona } from '@/lib/tipos'
 
 const inicial = { nombre: '', correo: '', celular: '', entrega: 'recojo', distrito: '', otro: '', direccion: '', referencia: '', comprobante: 'boleta', documento: 'DNI', numero: '', ruc: '', razon: '', conDocumento: false, medio: 'tarjeta', recordar: true, publicidad: false }
 type D = typeof inicial
-const MEDIOS = [['tarjeta', 'Tarjeta', 'Crédito o débito, Visa, Mastercard y más'], ['yape', 'Yape', 'Desde tu celular'], ['qr', 'Plin o QR', 'Con la app de tu banco'], ['transferencia', 'Transferencia', 'BCP en dólares o interbancaria']]
+const MEDIOS = [['tarjeta', 'Tarjeta', 'Crédito o débito, Visa, Mastercard y más'], ['yape', 'Yape', 'Desde tu celular'], ['transferencia', 'Transferencia', 'BCP en dólares o interbancaria']]
 export default function Pagar({ zonas, tc, prueba }: { zonas: Zona[]; tc: number; prueba: boolean }) {
   const items = useCarrito(), router = useRouter(), form = useRef<HTMLFormElement>(null), clave = useRef('')
   const [d, setD] = useState<D>(inicial), [err, setErr] = useState<Record<string, string>>({}), [enviando, setEnviando] = useState(false), [general, setGeneral] = useState(''), [cupon, setCupon] = useState<{ codigo: string; valor: number } | null>(null), [cod, setCod] = useState(''), [cupErr, setCupErr] = useState('')
