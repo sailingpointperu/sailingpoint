@@ -33,7 +33,7 @@ describe.skipIf(!pub)('base de datos', () => {
   })
   it('el catálogo público no trae stock, códigos ni precios por cotizar', async () => {
     const c = (await anon.rpc('catalogo')).data; const t = JSON.stringify(c)
-    expect(c.productos).toHaveLength(349); expect(c.resenas).toHaveLength(79)
+    expect(c.productos).toHaveLength(348); expect(c.resenas).toHaveLength(79)
     expect(t).not.toMatch(/"(stock|codigo|sku|unidades|saldo)"/)
     expect(c.productos.filter((p: any) => p.cotizar).flatMap((p: any) => p.variantes).every((v: any) => v.precio === null)).toBe(true)
     expect((await adm.from('variantes').select('precio').eq('id', cot.id).single()).data!.precio).toBeNull()

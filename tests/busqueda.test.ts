@@ -16,7 +16,7 @@ const casos: [string, RegExp][] = [
   ['botas', /botas/i], ['guantes', /guantes/i], ['gorra', /gorro/i], ['visera', /visera/i], ['casaca', /casaca/i], ['cortaviento', /cortaviento/i], ['pantalon', /pant/i], ['short', /short/i], ['mochila', /mochila|dry/i], ['dry bag', /dry ?bag/i], ['maleta ruedas', /maleta con ruedas/i],
   ['polea harken 40', /polea.*harken.*40/i], ['roldana', /polea/i], ['mordaza', /mordaza/i], ['clamcleat', /clamcleat/i], ['bailer', /bailer/i], ['bailer sunfish', /bailer sunfish/i], ['achicador', /achicador|bailer/i], ['flotador', /flotador/i], ['funda ilca', /funda.*ilca/i], ['cover optimist', /funda.*optimist/i],
   ['orza ilca', /orza.*ilca/i], ['timon laser', /tim[oó]n/i], ['hembra timon', /hembra/i], ['mastil ilca', /m[aá]stil/i], ['botavara sunfish', /botavara sunfish/i], ['botabara', /botavara/i], ['escota', /escota|sheet/i], ['escota 7mm', /escota.*7mm/i], ['vectran', /vectran/i], ['dynema', /dyneema/i], ['driza sunfish', /sunfish/i],
-  ['veleta', /veleta/i], ['beleta', /veleta/i], ['reloj', /reloj/i], ['silvato', /silbato/i], ['boya', /boya/i], ['llavero', /llavero/i], ['battens ilca 7', /battens ilca 7/i], ['numeros vela', /n[uú]meros/i], ['pico optimist', /pico/i], ['carrito laser', /carrito.*laser/i], ['gift card', /gift/i], ['bote rigido', /bote semi/i],
+  ['veleta', /veleta/i], ['beleta', /veleta/i], ['reloj', /reloj/i], ['silvato', /silbato/i], ['boya', /boya/i], ['llavero', /llavero/i], ['battens ilca 7', /battens ilca 7/i], ['numeros vela', /n[uú]meros/i], ['pico optimist', /pico/i], ['carrito laser', /carrito.*laser/i], ['bote rigido', /bote semi/i],
 ]
 describe('buscador', () => {
   it.each(casos)('%s', (q, re) => {

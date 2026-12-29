@@ -46,10 +46,10 @@ guarda("comprobantes", [{"id": x["INVOICE ID"], "numero": x["Número"], "tipo": 
 guarda("cupones", [{"codigo": x["Código"], "tipo": "gift_card" if "GC" in x["Código"] else "monto" if x["Tipo"] == "FIXED" else "porcentaje", "valor": num(x["Descuento fijo US$"] or x["Descuento %"]), "saldo": num(x["Descuento fijo US$"]) if "GC" in x["Código"] else None,
     "minimo": num(x["Compra mínima US$"]) or 0, "usos_max": x["Límite de usos"], "usos": x["Usados"] or 0, "vence": dia(x["Hasta"]), "activo": x["Activo"] == "YES", "nota": "De Tiendada"} for x in hoja("cupones.xlsx", "Cupones")])
 
-# productos ocultos, sin Suunto ni Fia
+# productos ocultos: se cargan todos y siguen ocultos
 det = json.load(open(next((ent / "zip").glob("*.json"))))["det"]; out, fotos, sin = [], set(), []
 for p in det.values():
-    if p.get("enabled") or re.search(r"\b(suunto|fia)\b", plano(p["name"])): continue
+    if p.get("enabled"): continue
     c = clasificar(p)
     if re.search(r"^lentes", plano(p["name"])): c.update(categoria="accesorios", subcategoria="lentes")
     if not c["categoria"]: sin.append(p["name"])

@@ -12,8 +12,8 @@ const b = await chromium.launch(), fallas = [], ctx = await b.newContext({ viewp
 const oye = x => { x.on('console', m => m.type() === 'error' && fallas.push(m.text().slice(0, 300))); x.on('pageerror', e => fallas.push('PE ' + e.message.slice(0, 300))) }; oye(p)
 const foto = async (n, x = p) => { if (DIR) await x.screenshot({ path: `${DIR}/${n}.png`, fullPage: true }) }, ok = t => console.log('✓', t)
 const stock = async id => (await adm.from('inventario').select('stock').eq('variante_id', id).single()).data.stock
-const { data: vs } = await adm.from('variantes').select('id,precio,oferta,productos!variantes_producto_id_fkey!inner(id,slug,nombre,opciones,cotizar),inventario!inner(stock)').eq('productos.cotizar', false).gt('inventario.stock', 8).gt('precio', 20).lt('precio', 60)
-const v = vs.find(x => !x.productos.opciones.length), otra = vs.find(x => !x.productos.opciones.length && x.id !== v.id), con = vs.find(x => vs.some(y => y.id !== x.id && y.productos.id === x.productos.id)), s0 = await stock(v.id)
+const { data: vs } = await adm.from('variantes').select('id,precio,oferta,productos!variantes_producto_id_fkey!inner(id,slug,nombre,opciones,cotizar),inventario!inner(stock)').eq('productos.cotizar', false).gt('inventario.stock', 7).gt('precio', 2).lt('precio', 60)
+const v = vs.find(x => !x.productos.opciones.length && x.precio > 20), otra = vs.find(x => !x.productos.opciones.length && x.precio > 20 && x.id !== v.id), con = vs.find(x => vs.some(y => y.id !== x.id && y.productos.id === x.productos.id)), s0 = await stock(v.id)
 console.log('producto con opciones:', con.productos.slug)
 
 await p.goto(`${W}/producto/${con.productos.slug}`); await p.click('text=Agregar al carrito'); await p.waitForSelector('.opcion.falta'); ok('pide elegir la opción antes de agregar')
