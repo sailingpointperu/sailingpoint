@@ -31,6 +31,15 @@ def flujo(html):
     partes = re.findall(r"self\.__next_f\.push\((\[1,.*?\])\)</script>", html, flags=re.S)
     return "".join(json.loads(p)[1] for p in partes)
 
+def texto_largo(f, v):
+    """Los textos largos llegan aparte: «$55» apunta a una fila «55:T<bytes en hexadecimal>,texto»."""
+    if not (isinstance(v, str) and re.fullmatch(r"\$[0-9a-f]+", v)):
+        return v
+    m = re.search(r"(?:^|[^0-9a-f])%s:T([0-9a-f]+)," % v[1:], f)
+    if not m:
+        raise ValueError(f"No se encontró el texto {v}")
+    return f[m.end():].encode("utf8")[:int(m[1], 16)].decode("utf8")
+
 def ficha(pid):
     f = flujo(leer(f"{BASE}/product/{pid}"))
     for m in re.finditer(r'"id":"%s","images"' % pid, f):
@@ -41,7 +50,7 @@ def ficha(pid):
             except ValueError:
                 continue
             if isinstance(o, dict) and o.get("id") == pid and "images" in o:
-                return o
+                return {k: texto_largo(f, v) for k, v in o.items()}
             if m.start() - i > 400_000:
                 break
     return {"id": pid, "_error": "sin ficha"}

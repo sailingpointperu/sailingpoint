@@ -1,0 +1,81 @@
+/**
+ * Conexión de los Sheets de Sailing Point con la web nueva.
+ * Solo LEE las hojas: no escribe celdas, no cambia estados y no envía correos.
+ *
+ * Instalar una vez, en el Apps Script del cotizador:
+ *  1. Crear un archivo «Conexion_web» y pegar esto.
+ *  2. Completar HOJAS con el ID de cada Sheet.
+ *  3. Configuración del proyecto > Propiedades del script: WEB_URL, WEB_PUBLICA y WEB_CLAVE
+ *     (la clave se crea en el panel: Configuración > Conexión con los Sheets).
+ *  4. Ejecutar instalarConexionWeb() y aceptar los permisos. Queda corriendo cada hora.
+ */
+var HOJAS = { cotizador: '', crm: '', ordenes: '', ventas: '', esquema: '' };
+var MESES_ = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+
+// ---- lectura de celdas ----
+function texto_(v) { return v === null || v === undefined || v === '' || /^#(N\/A|REF|VALUE|DIV|NAME|ERROR)/.test(String(v)) ? null : typeof v === 'number' ? String(v) : String(v).trim() || null; }
+function num_(v) { if (typeof v === 'number') return isFinite(v) ? v : null; if (typeof v !== 'string') return null; var s = v.replace(/[^\d.,\-]/g, ''); if (!/\d/.test(s)) return null; if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); s = s.replace(/,/g, ''); var n = Number(s); return isFinite(n) ? n : null; }
+/** Las hojas borran el cero inicial del DNI. */
+function dni_(d, tipo) { return d && tipo === 'DNI' && /^\d{6,7}$/.test(d) ? ('00' + d).slice(-8) : d; }
+/** En la hoja, «Nombre» a veces ya trae el apellido. */
+function persona_(n, a) { if (!n || !a) return n || a || ''; return (' ' + n.toLowerCase()).slice(-a.length - 1) === ' ' + a.toLowerCase() ? n : n + ' ' + a; }
+function dos_(n) { return (n < 10 ? '0' : '') + n; }
+function dia_(v) { return v instanceof Date && !isNaN(v) ? v.getFullYear() + '-' + dos_(v.getMonth() + 1) + '-' + dos_(v.getDate()) : null; }
+function hora_(v) { return dia_(v) ? dia_(v) + 'T' + dos_(v.getHours()) + ':' + dos_(v.getMinutes()) + ':' + dos_(v.getSeconds()) + '-05:00' : null; }
+function redondo_(n, d) { return n === null ? null : Number(n.toFixed(d === undefined ? 2 : d)); }
+/** Lee por nombre de columna (o su comienzo): mover columnas no rompe la carga. */
+function tabla_(v, fila) { var h = v[fila || 0].map(function (x) { return String(x === null ? '' : x).trim().toLowerCase(); });
+  return v.slice((fila || 0) + 1).map(function (r) { return function (n) { n = n.toLowerCase(); var i = h.indexOf(n); if (i < 0) for (var k = 0; k < h.length; k++) if (h[k].indexOf(n) === 0) { i = k; break; } return i < 0 ? null : r[i]; }; }); }
+
+// ---- hoja -> filas de la web ----
+function filasClientes_(v) { return tabla_(v).filter(function (c) { return texto_(c('Nombre')); }).map(function (c) { return {
+  id: texto_(c('ID Tiendada')) || texto_(c('Código cliente')) || 'N-' + texto_(c('Nombre')), codigo: texto_(c('Código cliente')), id_tiendada: texto_(c('ID Tiendada')), nombre: texto_(c('Nombre')), categoria: texto_(c('Categoría')), clases: texto_(c('Clase(s)')),
+  telefono: texto_(c('Teléfono')), correo: texto_(c('CORREO VÁLIDO')), correo_tiendada: texto_(c('Correo en Tiendada')), tipo_doc: texto_(c('Tipo doc.')), documento: dni_(texto_(c('Documento')), texto_(c('Tipo doc.'))), direccion: texto_(c('Dirección')), ciudad: texto_(c('Ciudad')), contacto: texto_(c('Contacto')),
+  origen: texto_(c('Origen')), notas: texto_(c('Notas')), ultima_compra: dia_(c('Última compra')), ticket: redondo_(num_(c('Ticket promedio'))), total_comprado: redondo_(num_(c('Total comprado'))), n_pedidos: num_(c('N° pedidos')) }; }); }
+function filasVentas_(v) { var n = {}; return tabla_(v).filter(function (c) { return texto_(c('ID Pedido')); }).map(function (c) { var p = texto_(c('ID Pedido')), l = n[p] = (n[p] || 0) + 1, sub = num_(c('Subtotal')), env = num_(c('Costo de envío')), des = (num_(c('Descuento cupón')) || 0) + (num_(c('Descuento promo')) || 0), tot = num_(c('Total')); return {
+  id: p + '#' + l, pedido: p, linea: l, fecha: dia_(c('Fecha del pedido')), estado: texto_(c('Estado')), subtotal: redondo_(sub), descuento: des ? redondo_(-Math.abs(des)) : null, envio: redondo_(env), total: redondo_(tot),
+  producto_id: texto_(c('ID Producto')), producto: texto_(c('Producto')) || 'Sin nombre', variante: texto_(c('Variante')), sku: texto_(c('SKU')), cantidad: num_(c('Cantidad')) || 0, precio: num_(c('Precio unitario')) || 0, medio_pago: texto_(c('Método de pago')), entrega: texto_(c('Método de entrega')),
+  nombre: persona_(texto_(c('Nombre')), texto_(c('Apellido'))), documento: texto_(c('Documento')), telefono: texto_(c('Teléfono')), correo: texto_(c('Correo')), direccion: texto_(c('Dirección')), distrito: texto_(c('Distrito')), provincia: texto_(c('Provincia')), departamento: texto_(c('Departamento')) }; }); }
+/** «Datos ventas» lleva las mismas líneas que «Pedidos», con su costo. */
+function filasCostosVentas_(v) { var n = {}; return tabla_(v).filter(function (c) { return texto_(c('ID Pedido')); }).map(function (c) { var p = texto_(c('ID Pedido')), l = n[p] = (n[p] || 0) + 1; return { id: p + '#' + l, costo: redondo_(num_(c('Costo línea USD')), 4), venta_sin_igv: redondo_(num_(c('Venta línea sin IGV USD')), 4) }; }); }
+var ESTADOS_ = [[/^interesado/i, 'Interesado'], [/^armando/i, 'Armando grupo'], [/^grupo/i, 'Grupo consolidado'], [/^producci/i, 'Producción retrasada'], [/^importaci/i, 'Importación confirmada'], [/^retraso/i, 'Retraso logístico'], [/^en almac/i, 'En almacén'], [/^entregado/i, 'Entregado'], [/^cancelad/i, 'CANCELADO']];
+function filasOrdenes_(v) { return tabla_(v).map(function (c, i) { return { c: c, codigo: texto_(v[i + 1][0]) }; }).filter(function (x) { return /^SP\d+$/i.test(x.codigo || '') && texto_(x.c('Nombre cliente')); }).map(function (x) { var c = x.c, pg = c('Status Pago'), val = c('Valor total pedido'), e = String(c('Estado Pedido')), m = ESTADOS_.filter(function (y) { return y[0].test(e); })[0]; if (!m) throw new Error('Estado desconocido en ' + x.codigo + ': ' + e); return {
+  codigo: x.codigo.toUpperCase(), creada: hora_(c('Marca temporal')) || '2026-01-01T00:00:00-05:00', cliente: texto_(c('Nombre cliente')), whatsapp: texto_(c('Número de Wh')), correo: texto_(c('Correo cliente')), productos: texto_(c('Productos pedido')), proveedor: texto_(c('Proveedor')),
+  pagado: typeof pg === 'number' && pg >= 0 && pg <= 1 ? pg : 0, pago_nota: typeof pg === 'string' && !/^pendiente$/i.test(pg) ? pg : null, valor: redondo_(typeof val === 'number' ? val : num_((String(val || '').match(/[\d.,]+/) || [''])[0])), valor_nota: typeof val === 'string' ? val : null,
+  estado: m[1], fin_produccion: dia_(c('Fecha fin producción')), medio: texto_(c('Medio de importación')), eta: dia_(c('ETA Perú')), en_tiendada: /^s/i.test(String(c('¿Subido a Tiendada?') || '')), responsable: texto_(c('Responsable')), comentarios: texto_(c('Comentarios')), cotizacion: texto_(c('Cotización (CT)')) }; }); }
+/** Si un número se repite (se rehízo), la última conserva el número y las anteriores llevan (1), (2)… */
+function numerosCT_(v) { var veces = {}, f = tabla_(v).filter(function (c) { return texto_(c('N°')); }); f.forEach(function (c) { var n = texto_(c('N°')); veces[n] = (veces[n] || 0) + 1; }); var va = {}; return f.map(function (c) { var n = texto_(c('N°')); va[n] = (va[n] || 0) + 1; return { c: c, numero: va[n] < veces[n] ? n + ' (' + va[n] + ')' : n, clave: n + '|' + hora_(c('FECHA')) }; }); }
+function filasCotizaciones_(v) { return numerosCT_(v).map(function (x) { var c = x.c, s = num_(c('SUBTOTAL')), m = num_(c('MARGEN')); return { numero: x.numero, fecha: hora_(c('FECHA')), cliente: texto_(c('CLIENTE')) || 'Sin nombre', documento: texto_(c('RUC / DNI')), subtotal: redondo_(s), total: redondo_(num_(c('TOTAL USD'))), estado: texto_(c('ESTADO')) || 'Enviada', pdf: texto_(c('PDF')), notas: texto_(c('NOTAS')), ganancia: redondo_(num_(c('GANANCIA'))), margen: m !== null && Math.abs(m) <= 1 ? redondo_(m, 4) : null }; }); }
+function filasItems_(v, historial) { var por = {}; numerosCT_(historial).forEach(function (x) { por[x.clave] = x.numero; }); var n = {}; return tabla_(v).filter(function (c) { return texto_(c('N°')) && texto_(c('PRODUCTO')); }).map(function (c) { var num = por[texto_(c('N°')) + '|' + hora_(c('FECHA'))] || texto_(c('N°')), l = n[num] = (n[num] || 0) + 1, p = num_(c('P. UNIT.')), d = num_(c('DESC.')); return { id: num + '#' + l, numero: num, orden: l, producto: texto_(c('PRODUCTO')), codigo: texto_(c('CÓDIGO')), entrega: texto_(c('ENTREGA')), cantidad: num_(c('CANT.')), precio: p === null ? null : redondo_(p * 1.18), descuento: d !== null && d >= 0 && d <= 1 ? redondo_(d, 4) : 0, total: redondo_(num_(c('TOTAL c/IGV'))) }; }); }
+function filasLista_(v) { var ya = {}; return tabla_(v).map(function (c, i) { return { c: c, i: i }; }).filter(function (x) { var k = texto_(x.c('PRODUCTO (buscador)')); if (!k || ya[k]) return false; return ya[k] = true; }).map(function (x) { var c = x.c, st = num_(c('STOCK WEB')); return {
+  id: texto_(c('PRODUCTO (buscador)')), orden: x.i, codigo: texto_(c('CÓDIGO')), producto: texto_(c('PRODUCTO (buscador)')), nombre: texto_(c('NOMBRE WEB')), variante: texto_(c('VARIANTE')), seccion: texto_(c('SECCIÓN')), tipo: texto_(c('TIPO DE VENTA')), proveedor: texto_(c('PROVEEDOR')), lista: redondo_(num_(c('PRECIO LISTA'))), oferta: redondo_(num_(c('PRECIO OFERTA'))), vigente: redondo_(num_(c('PRECIO VIGENTE'))),
+  en_web: texto_(c('ACTIVO EN WEB')), stock: st === null ? null : Math.round(st), producto_id: texto_(c('productId')), variante_id: texto_(c('variantId')), foto: texto_(c('FOTO')), vendidas_12m: num_(c('UNID. VENDIDAS')), rotacion: texto_(c('CLASE ROTACIÓN')),
+  exw: redondo_(num_(c('COSTO EXW')), 4), lima_real: redondo_(num_(c('COSTO PUESTO LIMA')), 4), factor: redondo_(num_(c('FACTOR IMPORT.')), 4), lima: redondo_(num_(c('COSTO LIMA ESTIMADO')), 4), margen: redondo_(num_(c('MARGEN ACTUAL')), 4), margen_objetivo: redondo_(num_(c('MARGEN OBJETIVO')), 4), sugerido: redondo_(num_(c('PRECIO SUGERIDO'))), notas: texto_(c('REVISAR / NOTAS')) }; }); }
+function filasAnalisis_(v) { var ya = {}; return tabla_(v).filter(function (c) { return texto_(c('ACCIÓN')) && texto_(c('PRODUCTO')); }).map(function (c) { var k = (texto_(c('CÓDIGO')) || '') + '|' + texto_(c('PRODUCTO')); ya[k] = (ya[k] || 0) + 1; return {
+  id: k + (ya[k] > 1 ? '|' + ya[k] : ''), accion: texto_(c('ACCIÓN')), impacto: redondo_(num_(c('IMPACTO'))), motivo: texto_(c('POR QUÉ')), codigo: texto_(c('CÓDIGO')), producto: texto_(c('PRODUCTO')), proveedor: texto_(c('PROVEEDOR')), seccion: texto_(c('SECCIÓN')), precio: redondo_(num_(c('PRECIO WEB'))), costo: redondo_(num_(c('COSTO LIMA'))), margen: redondo_(num_(c('MARGEN ACTUAL')), 4), margen_objetivo: redondo_(num_(c('MARGEN OBJETIVO')), 4), precio_objetivo: redondo_(num_(c('PRECIO PARA OBJETIVO'))),
+  unidades: num_(c('UNID. 12M')), ventas: redondo_(num_(c('VENTAS 12M'))), ganancia: redondo_(num_(c('GANANCIA BRUTA'))), stock: num_(c('STOCK')), meses_stock: redondo_(num_(c('MESES DE STOCK'))), stock_costo: redondo_(num_(c('STOCK AL COSTO'))), ultima_venta: dia_(c('ÚLTIMA VENTA')) }; }); }
+/** hojas: { 'Rentabilidad 2026': valores, …, analisis: valores, web: valores } */
+function filasIndicadores_(hojas) { var out = [], pon = function (a, m, k, x) { var n = typeof x === 'number' && isFinite(x) ? x : null; if (n !== null) out.push({ id: a + '-' + m + '-' + k, anio: a, mes: m, clave: k, valor: redondo_(n, 4) }); };
+  var R = [[/^ventas \(igv/i, 'ventas_web'], [/^ingresos totales/i, 'ingresos'], [/^gastos totales/i, 'gastos'], [/^utilidad neta$/i, 'utilidad'], [/^stock usd/i, 'stock_pv'], [/^tc pen/i, 'tipo_cambio']];
+  Object.keys(hojas).forEach(function (h) { var a = Number((h.match(/^Rentabilidad (\d{4})$/) || [])[1]); if (!a) return; var visto = {}; hojas[h].forEach(function (r) { var t = String(r[1] || '').trim(); R.forEach(function (x) { if (visto[x[1]] || !x[0].test(t)) return; visto[x[1]] = true; for (var m = 1; m <= 12; m++) pon(a, m, x[1], r[m + 1]); }); }); });
+  var A = hojas.analisis; if (A) { var anio = A[2].map(Number).filter(function (x) { return x >= 2020 && x <= 2100; })[0], ref = A[3].map(function (x) { return MESES_.indexOf(String(x).toLowerCase()); }).filter(function (x) { return x >= 0; })[0] + 1, S = [['Margen bruto real', 'margen'], ['Ganancia bruta real', 'ganancia'], ['% de la venta con costo cargado', 'con_costo'], ['Meses de stock', 'meses_stock']], detalle = false, ya = {};
+    if (!anio || !ref) throw new Error('No se encontró el año o el mes de referencia en el análisis.');
+    A.forEach(function (r) { var f = r.filter(function (x) { return x !== null && x !== ''; }), t = String(f[0] || ''); if (t === 'Indicador') { detalle = r.map(String); return; }
+      if (detalle) S.forEach(function (s) { if (t !== s[0] || ya[s[1]]) return; ya[s[1]] = true; for (var m = 1; m <= ref; m++) pon(anio, m, s[1], r[detalle.indexOf(MESES_[m - 1].charAt(0).toUpperCase() + MESES_[m - 1].slice(1))]); });
+      else [['Ventas web', 'obj_ventas_web'], ['Margen bruto', 'obj_margen'], ['Stock a precio', 'obj_stock_pv'], ['Meses de stock', 'obj_meses_stock'], ['% de la venta', 'obj_con_costo']].forEach(function (s) { if (t.indexOf(s[0]) === 0) { var i = hojas.analisis[5].map(String).indexOf('Objetivo'); pon(anio, ref, s[1], r[i]); } }); }); }
+  var W = hojas.web; if (W) { var c = W[4].map(function (x) { return Number(x); }); W.slice(5, 17).forEach(function (r, i) { c.forEach(function (a, k) { if (a >= 2020 && a <= 2100) pon(a, i + 1, 'visitas', r[k]); }); }); }
+  return out; }
+
+// ---- envío ----
+function instalarConexionWeb() { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sincronizarWeb') ScriptApp.deleteTrigger(t); }); ScriptApp.newTrigger('sincronizarWeb').timeBased().everyHours(1).create(); sincronizarWeb(); }
+function sincronizarWeb() {
+  var P = PropertiesService.getScriptProperties(), url = P.getProperty('WEB_URL'), pub = P.getProperty('WEB_PUBLICA'), clave = P.getProperty('WEB_CLAVE'); if (!url || !pub || !clave) throw new Error('Faltan las propiedades WEB_URL, WEB_PUBLICA o WEB_CLAVE.');
+  var lee = function (libro, hoja) { var s = SpreadsheetApp.openById(HOJAS[libro]).getSheetByName(hoja); if (!s) throw new Error('No existe la hoja ' + hoja); return s.getDataRange().getValues(); };
+  var manda = function (tipo, filas) { var inicio = new Date().toISOString(), N = 400; if (!filas.length) return; for (var i = 0; i < filas.length; i += N) { var r = UrlFetchApp.fetch(url + '/rest/v1/rpc/importar_negocio', { method: 'post', contentType: 'application/json', headers: { apikey: pub }, muteHttpExceptions: true, payload: JSON.stringify({ p_clave: clave, p_tipo: tipo, p_filas: filas.slice(i, i + N), p_inicio: inicio, p_fin: i + N >= filas.length }) }); if (r.getResponseCode() >= 300) throw new Error(tipo + ': ' + r.getContentText().slice(0, 300)); } };
+  var hist = lee('cotizador', 'Historial');
+  var pasos = [function () { manda('lista', filasLista_(lee('cotizador', 'Productos'))); }, function () { manda('cotizaciones', filasCotizaciones_(hist)); }, function () { manda('cotizacion_items', filasItems_(lee('cotizador', 'Historial_detalle'), hist)); }, function () { manda('analisis', filasAnalisis_(lee('cotizador', 'Análisis'))); },
+    function () { manda('clientes', filasClientes_(lee('crm', 'Clientes'))); }, function () { manda('ordenes', filasOrdenes_(lee('ordenes', 'Respuestas de formulario 1'))); }, function () { manda('ventas', filasVentas_(lee('ventas', 'Pedidos'))); }, function () { manda('ventas_costos', filasCostosVentas_(lee('esquema', 'Datos ventas'))); },
+    function () { var h = { analisis: lee('esquema', 'Análisis - Rentabilidad'), web: lee('esquema', 'Web Analy') }; SpreadsheetApp.openById(HOJAS.esquema).getSheets().forEach(function (s) { if (/^Rentabilidad \d{4}$/.test(s.getName())) h[s.getName()] = s.getDataRange().getValues(); }); manda('indicadores', filasIndicadores_(h)); }];
+  // Un error en una hoja no frena a las demás; al final se avisa por el correo de fallas de Apps Script.
+  var fallas = []; pasos.forEach(function (f) { try { f(); } catch (e) { fallas.push(e.message); } }); if (fallas.length) throw new Error(fallas.join(' | '));
+}

@@ -11,7 +11,7 @@ export default function Asistente({ whatsapp }: { whatsapp: string }) {
   useEffect(() => { fin.current?.scrollIntoView({ block: 'nearest' }) }, [ms, espera]); useEffect(() => { if (abierto) campo.current?.focus() }, [abierto])
   const enviar = async (texto: string) => { if (!texto.trim() || espera) return
     const n: M[] = [...ms, { rol: 'cliente', texto: texto.trim() }]; setMs(n); setT(''); setEspera(true)
-    const r = await fetch('/api/asistente', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mensajes: n.map(({ rol, texto }) => ({ rol, texto })) }) }).then(x => x.ok ? x.json() : null).catch(() => null)
+    const r = await fetch('/api/asistente', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mensajes: n.map(({ rol, texto }) => ({ rol, texto })), pagina: location.pathname.match(/^\/producto\/([^/]+)/)?.[1] }) }).then(x => x.ok ? x.json() : null).catch(() => null)
     setMs([...n, r ? { rol: 'asistente', ...r } : { rol: 'asistente', texto: 'No pude responder. Inténtalo otra vez o escríbenos por WhatsApp.', whatsapp: texto }]); setEspera(false) }
   if (!abierto) return <button className="flotante asis" onClick={() => setAbierto(true)}><Chispa /> <span>¿Te ayudo?</span></button>
   return <section className="chat" role="dialog" aria-label="Asistente de Sailing Point" onKeyDown={e => { if (e.key === 'Escape') setAbierto(false) }}>

@@ -20,15 +20,16 @@ afterAll(() => { srv.close() })
 
 it('busca, muestra tarjetas y responde', async () => {
   pedidos = []; cola = [msg([usa('a', 'buscar_productos', { consulta: 'chaleco' })], 'tool_use'), msg([{ type: 'thinking', thinking: '', signature: 'firma' }, usa('b', 'mostrar_productos', { slugs: [cat.productos.find(p => /chaleco nob nylon/i.test(p.nombre))!.slug, 'no-existe'] })], 'tool_use'), msg([{ type: 'text', text: 'Este te sirve.' }], 'end_turn')]
-  const r = await conClaude(cat, [{ rol: 'cliente', texto: 'Quiero un chaleco' }], api)
+  const r = await conClaude(cat, [{ rol: 'cliente', texto: 'Quiero un chaleco' }], cat.productos[0].slug, api)
   expect(r.texto).toBe('Este te sirve.'); expect(r.productos).toHaveLength(1); expect(pedidos).toHaveLength(3)
-  expect(pedidos[0]).toMatchObject({ beta: 'server-side-fallback-2026-07-01', fallbacks: 'default', output_config: { effort: 'low' } })
+  expect(pedidos[0]).toMatchObject({ beta: 'server-side-fallback-2026-07-01', fallbacks: 'default', output_config: { effort: 'medium' } })
+  expect(pedidos[0].messages[0].content).toContain(cat.productos[0].nombre); expect(pedidos[0].system[0]).toMatchObject({ cache_control: { type: 'ephemeral' } }); for (const p of cat.productos) expect(pedidos[0].system[0].text).toContain(p.slug)
   expect(pedidos[2].messages[3].content[0]).toEqual({ type: 'thinking', thinking: '', signature: 'firma' })
   expect(pedidos[2].messages[4].content[0]).toMatchObject({ type: 'tool_result', tool_use_id: 'b' })
 })
 it('un rechazo no muestra texto a medias y el ciclo tiene fin', async () => {
-  cola = [msg([{ type: 'text', text: 'a medias' }], 'refusal')]; expect((await conClaude(cat, [{ rol: 'cliente', texto: 'x' }], api)).texto).not.toContain('medias')
-  pedidos = []; cola = Array.from({ length: 20 }, (_, i) => msg([usa('t' + i, 'buscar_productos', { consulta: 'vela' })], 'tool_use')); await conClaude(cat, [{ rol: 'cliente', texto: 'x' }], api); expect(pedidos).toHaveLength(6)
+  cola = [msg([{ type: 'text', text: 'a medias' }], 'refusal')]; expect((await conClaude(cat, [{ rol: 'cliente', texto: 'x' }], '', api)).texto).not.toContain('medias')
+  pedidos = []; cola = Array.from({ length: 20 }, (_, i) => msg([usa('t' + i, 'buscar_productos', { consulta: 'vela' })], 'tool_use')); await conClaude(cat, [{ rol: 'cliente', texto: 'x' }], '', api); expect(pedidos).toHaveLength(6)
 })
 it('nada de lo que recibe el modelo trae códigos, stock ni datos internos', async () => {
   const sal: Respuesta = { texto: '', productos: [] }; let todo = JSON.stringify(pedidos[0].system) + JSON.stringify(pedidos[0].tools)

@@ -1,0 +1,12 @@
+import Link from 'next/link'
+import Filtro, { Paginas } from '@/components/panel/Filtro'
+import { equipo } from '@/lib/panel'
+import { plano } from '@/lib/busqueda'
+import { fechaLima, usd } from '@/lib/reglas'
+export const metadata = { title: 'Pedidos de Tiendada' }
+export default async function P({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const { q = '', p = '1' } = await searchParams, { db } = await equipo(), n = Math.max(1, Number(p) || 1), s = q.replace(/[,()"\\%*]/g, ' ').trim()
+  let ids: string[] | null = null; if (s) { const { data } = await db.from('ventas').select('pedido').or(`clave.ilike.%${plano(s)}%,pedido.ilike.%${s}%,producto.ilike.%${s}%,sku.ilike.%${s}%,correo.ilike.%${s}%`).order('fecha', { ascending: false }).limit(600); ids = [...new Set((data ?? []).map(x => x.pedido))].slice(0, 200) }
+  let c = db.from('ventas').select('*').eq('linea', 1).order('fecha', { ascending: false }).order('pedido').range((n - 1) * 50, n * 50); if (ids) c = c.in('pedido', ids); const { data, error } = await c; if (error) throw new Error(error.message); const l = data.slice(0, 50), { data: it } = await db.from('ventas').select('id,pedido,producto,variante,cantidad,precio').in('pedido', l.map(x => x.pedido)).order('linea'), por = Map.groupBy(it ?? [], x => x.pedido)
+  return <><p><Link href="/panel/pedidos">← Pedidos</Link></p><h1>Pedidos de Tiendada</h1><p>Ventas pagadas, en ruta o entregadas desde el 13/10/2025. Solo consulta.</p><Filtro base="/panel/pedidos/historial" q={q} texto="Cliente, pedido, producto o código" /><div className="tabla"><table><thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Productos</th><th>Estado</th><th>Entrega</th><th>Pago</th><th className="n">Total</th></tr></thead><tbody>{l.map(x => <tr key={x.id}><td>{x.pedido}</td><td>{fechaLima(x.fecha + 'T12:00:00-05:00')}</td><td>{x.nombre}<small>{x.telefono}</small></td><td className="multi">{por.get(x.pedido)?.map(i => <div key={i.id}>{Number(i.cantidad)} × {i.producto}{i.variante && ` (${i.variante})`}</div>)}</td><td>{x.estado}</td><td>{x.entrega}<small>{x.entrega === 'Envío' && x.distrito}</small></td><td>{x.medio_pago}</td><td className="n">{x.total === null ? '—' : usd(Number(x.total))}</td></tr>)}</tbody></table>{!l.length && <p className="nada">No hay pedidos aquí.</p>}</div><Paginas base="/panel/pedidos/historial" p={n} hay={data.length > 50} sp={{ q }} /></>
+}

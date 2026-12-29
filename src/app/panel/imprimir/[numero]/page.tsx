@@ -1,0 +1,12 @@
+import { notFound } from 'next/navigation'
+import Imprimir from '@/components/panel/Imprimir'
+import { equipo } from '@/lib/panel'
+import { fechaLima, usd } from '@/lib/reglas'
+export async function generateMetadata({ params }: { params: Promise<{ numero: string }> }) { return { title: { absolute: `Cotización ${(await params).numero} - Sailing Point` } } }
+export default async function P({ params }: { params: Promise<{ numero: string }> }) {
+  const { numero } = await params, { db } = await equipo(), [{ data: c }, { data: a }] = await Promise.all([db.from('cotizaciones').select('*,cotizacion_items(*)').eq('numero', numero).eq('origen', 'panel').maybeSingle(), db.from('ajustes').select('valor').eq('clave', 'transferencia').maybeSingle()]); if (!c) notFound(); const it = c.cotizacion_items.sort((x: any, y: any) => x.orden - y.orden), ped = it.some((x: any) => x.entrega === 'A pedido')
+  return <article className="hoja"><Imprimir /><header><img src="/logo.webp" alt="" width="64" height="64" /><div><b>Sailing Point S.A.C.</b><br />RUC 20610482989 · Surco, Lima</div><div><b>Cotización {c.numero}</b><br />{fechaLima(c.fecha)}</div></header>
+    <p><b>{c.cliente}</b>{c.documento && <><br />{c.documento}</>}</p><table><thead><tr><th>Producto</th><th>Entrega</th><th className="n">Cant.</th><th className="n">Precio</th><th className="n">Desc.</th><th className="n">Total</th></tr></thead><tbody>{it.map((x: any) => <tr key={x.id}><td>{x.producto}</td><td>{x.entrega}</td><td className="n">{Number(x.cantidad)}</td><td className="n">{usd(Number(x.precio))}</td><td className="n">{Number(x.descuento) ? `${+(x.descuento * 100).toFixed(1)}%` : ''}</td><td className="n">{usd(Number(x.total))}</td></tr>)}</tbody></table>
+    <table className="totales"><tbody><tr><td>Subtotal</td><td className="n">{usd(Number(c.subtotal))}</td></tr><tr><td>IGV 18%</td><td className="n">{usd(Number(c.total) - Number(c.subtotal))}</td></tr><tr><td><b>Total</b></td><td className="n"><b>{usd(Number(c.total))}</b></td></tr></tbody></table>
+    {c.notas && <p className="multi">{c.notas}</p>}<p>Precios en dólares americanos, con IGV. Válida hasta el {fechaLima(c.vence + 'T12:00:00-05:00')}.{c.forma_pago && ` Forma de pago: ${c.forma_pago}.`}</p>{ped && <p>Los productos «A pedido» se importan para esta compra. El plazo de entrega se confirma al cerrar el pedido.</p>}{typeof a?.valor === 'string' && a.valor && <p className="multi">{a.valor}</p>}</article>
+}

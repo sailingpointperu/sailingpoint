@@ -5,6 +5,8 @@ import { redirect } from 'next/navigation'
 import sharp from 'sharp'
 import { plano } from '@/lib/busqueda'
 import { sesion } from '@/lib/db'
+import { armarComprobante, enviarNubefact } from '@/lib/comprobante'
+import { armarCorreo, mandar } from '@/lib/correos'
 import { equipo, todas } from '@/lib/panel'
 
 type R = { ok: boolean; error?: string; dato?: any }
@@ -27,7 +29,7 @@ export async function activar(correo: string, codigo: string, clave: string): Pr
 }
 export async function salirPanel() { const db = await sesion(); await db.auth.signOut({ scope: 'local' }); redirect('/panel/entrar') }
 
-const FUNCIONES = ['equipo_estado', 'equipo_separar', 'equipo_envio', 'equipo_stock', 'equipo_crear_pedido', 'equipo_guardar_producto', 'equipo_masivo', 'equipo_invitar'] as const
+const FUNCIONES = ['equipo_estado', 'equipo_separar', 'equipo_envio', 'equipo_stock', 'equipo_crear_pedido', 'equipo_guardar_producto', 'equipo_masivo', 'equipo_invitar', 'equipo_orden', 'equipo_crm', 'equipo_cotizar', 'equipo_cotizacion_estado', 'equipo_cotizacion_ordenes', 'equipo_clave_sync'] as const
 export async function llamar(fn: (typeof FUNCIONES)[number], args: Record<string, unknown>): Promise<R> {
   const { db } = await equipo(); if (!FUNCIONES.includes(fn)) return { ok: false, error: 'Acción no válida.' }
   const { data, error } = await db.rpc(fn, args); if (!error) refrescar(); return res(error, data)
@@ -63,4 +65,30 @@ export type Opcion = { id: string; nombre: string; codigo: string; precio: numbe
 export async function buscarVariantes(q: string): Promise<Opcion[]> {
   const { db } = await equipo(), ws = plano(q).split(/\s+/).filter(Boolean); if (!ws.length) return []
   return (await todas(db)).filter(v => { const t = plano(`${v.nombre} ${v.codigo}`); return ws.every(w => t.includes(w)) }).sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0)).slice(0, 12).map(({ id, nombre, codigo, precio, oferta, stock, imagen, cotizar }) => ({ id, nombre, codigo, precio: cotizar ? null : oferta ?? precio, stock, imagen }))
+}
+export type Linea = { id: string; producto: string; codigo: string; proveedor: string; precio: number | null; stock: number | null; tipo: string; costo: number | null; web: boolean }
+/** Busca en la lista del cotizador. Si el producto está en la web, manda el precio de la web. El costo solo llega a administradores. */
+export async function buscarLista(q: string): Promise<Linea[]> {
+  const { db } = await equipo(), ws = plano(q).replace(/[%_,()"\\*]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 8); if (!ws.length) return []
+  let c = db.from('lista_precios').select('id,producto,codigo,proveedor,vigente,stock,tipo,producto_id,variante_id').order('orden').limit(20); for (const w of ws) c = c.ilike('busca', `%${w}%`)
+  const { data } = await c, l = data ?? [], ids = l.map(x => x.variante_id ?? x.producto_id).filter(Boolean)
+  const [{ data: v }, { data: d }, { data: k }] = await Promise.all([db.from('variantes').select('id,precio,oferta,productos!variantes_producto_id_fkey!inner(visible)').in('id', ids), db.from('disponible').select('variante_id,unidades').in('variante_id', ids), db.from('lista_costos').select('id,lima_real,lima').in('id', l.map(x => x.id))])
+  const pv = new Map((v ?? []).filter((x: any) => x.productos.visible && x.precio !== null).map((x: any) => [x.id, Number(x.oferta ?? x.precio)])), st = new Map((d ?? []).map(x => [x.variante_id, x.unidades])), co = new Map((k ?? []).map(x => [x.id, x.lima_real ?? x.lima]))
+  return l.map(x => { const i = x.variante_id ?? x.producto_id ?? '', web = pv.has(i); return { id: x.id, producto: x.producto, codigo: x.codigo, proveedor: x.proveedor ?? '', precio: pv.get(i) ?? (x.vigente === null ? null : Number(x.vigente)), stock: st.get(i) ?? x.stock, tipo: x.tipo ?? '', costo: co.has(x.id) && co.get(x.id) !== null ? Number(co.get(x.id)) : null, web } })
+}
+/** En modo de prueba el correo va SIEMPRE a la dirección de prueba, nunca al cliente. */
+export async function enviarCorreo(id: number): Promise<R> {
+  const { db } = await equipo(), [{ data: c }, { data: a }] = await Promise.all([db.from('correos').select('*,pedidos(*,pedido_items(*))').eq('id', id).maybeSingle(), db.from('ajustes').select('valor').eq('clave', 'modo_prueba').maybeSingle()])
+  if (!c) return { ok: false, error: 'No se encontró el correo.' }; const prueba = a?.valor !== false, para = prueba ? process.env.CORREO_PRUEBA : c.pedidos.correo
+  if (!process.env.RESEND_API_KEY || !process.env.CORREO_DESDE || !para) return { ok: false, error: 'Falta conectar el servicio de correo.' }
+  const m = armarCorreo(c.pedidos, c.tipo), error = await mandar(para, (prueba ? '[PRUEBA] ' : '') + m.asunto, m.html, `correo-${id}-${Date.now()}`)
+  await db.from('correos').update(error ? { estado: 'error', error } : { estado: 'enviado', enviado_a: para, error: null, enviado_en: new Date().toISOString() }).eq('id', id); revalidatePath('/panel/correos'); return error ? { ok: false, error } : { ok: true }
+}
+/** Solo contra la cuenta demo de Nubefact: no llega a SUNAT con valor legal. */
+export async function emitirDemo(id: number): Promise<R> {
+  const { db, yo } = await equipo(); if (yo.rol !== 'admin') return { ok: false, error: 'Solo un administrador.' }
+  if (!process.env.NUBEFACT_RUTA || !process.env.NUBEFACT_TOKEN || process.env.NUBEFACT_DEMO !== 'si') return { ok: false, error: 'Falta conectar la cuenta demo de Nubefact.' }
+  const { data: c } = await db.from('comprobantes').select('*,pedidos(*,pedido_items(*))').eq('id', id).maybeSingle(); if (!c || c.estado !== 'prueba') return { ok: false, error: 'Solo se prueban comprobantes de prueba.' }
+  const serie = c.tipo === 'factura' ? process.env.NUBEFACT_SERIE_FACTURA || 'FFF1' : process.env.NUBEFACT_SERIE_BOLETA || 'BBB1', n = await db.rpc('equipo_numerar', { p_id: id, p_serie: serie }); if (n.error) return res(n.error)
+  const r = await enviarNubefact(armarComprobante(c.pedidos, c.tipo, serie, n.data)); await db.rpc('equipo_comprobante', { p_id: id, p_enlace: r.enlace ?? null, p_error: r.error ?? null }); revalidatePath('/panel/comprobantes'); return r.error ? { ok: false, error: r.error } : { ok: true }
 }
