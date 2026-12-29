@@ -2,14 +2,14 @@
  * Conexión de los Sheets de Sailing Point con la web nueva.
  * Solo LEE las hojas: no escribe celdas, no cambia estados y no envía correos.
  *
- * Instalar una vez, en el Apps Script del cotizador:
- *  1. Crear un archivo «Conexion_web» y pegar esto.
- *  2. Completar HOJAS con el ID de cada Sheet.
- *  3. Configuración del proyecto > Propiedades del script: WEB_URL, WEB_PUBLICA y WEB_CLAVE
- *     (la clave se crea en el panel: Configuración > Conexión con los Sheets).
- *  4. Ejecutar instalarConexionWeb() y aceptar los permisos. Queda corriendo cada hora.
+ * Instalar una vez, en un proyecto nuevo de https://script.google.com (aparte del cotizador, para no mezclar código):
+ *  1. Pegar esto en lugar de lo que trae el proyecto y completar HOJAS y WEB.
+ *  2. Configuración del proyecto > Propiedades del script: WEB_CLAVE
+ *     (se crea en el panel: Configuración > Conexión con los Sheets).
+ *  3. Ejecutar instalarConexionWeb() y aceptar los permisos. Queda corriendo cada hora, de 6 a. m. a medianoche de Lima.
  */
 var HOJAS = { cotizador: '', crm: '', ordenes: '', ventas: '', esquema: '' };
+var WEB = { url: '', publica: '' };
 var MESES_ = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 
 // ---- lectura de celdas ----
@@ -67,15 +67,19 @@ function filasIndicadores_(hojas) { var out = [], pon = function (a, m, k, x) { 
   return out; }
 
 // ---- envío ----
-function instalarConexionWeb() { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sincronizarWeb') ScriptApp.deleteTrigger(t); }); ScriptApp.newTrigger('sincronizarWeb').timeBased().everyHours(1).create(); sincronizarWeb(); }
+function instalarConexionWeb() { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sincronizarHora') ScriptApp.deleteTrigger(t); }); ScriptApp.newTrigger('sincronizarHora').timeBased().everyHours(1).create(); sincronizarWeb(); Logger.log('Listo: los Sheets quedaron conectados con la web.'); }
+function sincronizarHora() { if (Number(Utilities.formatDate(new Date(), 'America/Lima', 'H')) >= 6) sincronizarWeb(); }
 function sincronizarWeb() {
-  var P = PropertiesService.getScriptProperties(), url = P.getProperty('WEB_URL'), pub = P.getProperty('WEB_PUBLICA'), clave = P.getProperty('WEB_CLAVE'); if (!url || !pub || !clave) throw new Error('Faltan las propiedades WEB_URL, WEB_PUBLICA o WEB_CLAVE.');
-  var lee = function (libro, hoja) { var s = SpreadsheetApp.openById(HOJAS[libro]).getSheetByName(hoja); if (!s) throw new Error('No existe la hoja ' + hoja); return s.getDataRange().getValues(); };
+  var url = WEB.url, pub = WEB.publica, clave = (PropertiesService.getScriptProperties().getProperty('WEB_CLAVE') || '').trim(); if (!url || !pub) throw new Error('Falta completar WEB.'); if (!clave) throw new Error('Falta la propiedad WEB_CLAVE.');
+  // Las fechas se leen con la hora que muestra la hoja, sea cual sea la zona horaria de este proyecto.
+  var valores = function (libro, s) { var z = libro.getSpreadsheetTimeZone(), v = s.getDataRange().getValues(); if (z === Session.getScriptTimeZone()) return v; return v.map(function (r) { return r.map(function (x) { if (!(x instanceof Date) || isNaN(x)) return x; var p = Utilities.formatDate(x, z, 'yyyy,M,d,H,m,s').split(',').map(Number); return new Date(p[0], p[1] - 1, p[2], p[3], p[4], p[5]); }); }); };
+  var libros = {}, abre = function (l) { return libros[l] = libros[l] || SpreadsheetApp.openById(HOJAS[l]); };
+  var lee = function (libro, hoja) { var s = abre(libro).getSheetByName(hoja); if (!s) throw new Error('No existe la hoja ' + hoja); return valores(abre(libro), s); };
   var manda = function (tipo, filas) { var inicio = new Date().toISOString(), N = 400; if (!filas.length) return; for (var i = 0; i < filas.length; i += N) { var r = UrlFetchApp.fetch(url + '/rest/v1/rpc/importar_negocio', { method: 'post', contentType: 'application/json', headers: { apikey: pub }, muteHttpExceptions: true, payload: JSON.stringify({ p_clave: clave, p_tipo: tipo, p_filas: filas.slice(i, i + N), p_inicio: inicio, p_fin: i + N >= filas.length }) }); if (r.getResponseCode() >= 300) throw new Error(tipo + ': ' + r.getContentText().slice(0, 300)); } };
   var hist = lee('cotizador', 'Historial');
   var pasos = [function () { manda('lista', filasLista_(lee('cotizador', 'Productos'))); }, function () { manda('cotizaciones', filasCotizaciones_(hist)); }, function () { manda('cotizacion_items', filasItems_(lee('cotizador', 'Historial_detalle'), hist)); }, function () { manda('analisis', filasAnalisis_(lee('cotizador', 'Análisis'))); },
     function () { manda('clientes', filasClientes_(lee('crm', 'Clientes'))); }, function () { manda('ordenes', filasOrdenes_(lee('ordenes', 'Respuestas de formulario 1'))); }, function () { manda('ventas', filasVentas_(lee('ventas', 'Pedidos'))); }, function () { manda('ventas_costos', filasCostosVentas_(lee('esquema', 'Datos ventas'))); },
-    function () { var h = { analisis: lee('esquema', 'Análisis - Rentabilidad'), web: lee('esquema', 'Web Analy') }; SpreadsheetApp.openById(HOJAS.esquema).getSheets().forEach(function (s) { if (/^Rentabilidad \d{4}$/.test(s.getName())) h[s.getName()] = s.getDataRange().getValues(); }); manda('indicadores', filasIndicadores_(h)); }];
+    function () { var h = { analisis: lee('esquema', 'Análisis - Rentabilidad'), web: lee('esquema', 'Web Analy') }; abre('esquema').getSheets().forEach(function (s) { if (/^Rentabilidad \d{4}$/.test(s.getName())) h[s.getName()] = valores(abre('esquema'), s); }); manda('indicadores', filasIndicadores_(h)); }];
   // Un error en una hoja no frena a las demás; al final se avisa por el correo de fallas de Apps Script.
   var fallas = []; pasos.forEach(function (f) { try { f(); } catch (e) { fallas.push(e.message); } }); if (fallas.length) throw new Error(fallas.join(' | '));
 }
