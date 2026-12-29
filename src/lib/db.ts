@@ -1,0 +1,29 @@
+import 'server-only'
+import { createClient } from '@supabase/supabase-js'
+import { createServerClient } from '@supabase/ssr'
+import { unstable_cache } from 'next/cache'
+import { cookies } from 'next/headers'
+import { cache } from 'react'
+import type { Catalogo } from './tipos'
+
+const URL_ = process.env.SUPABASE_URL ?? '', CLAVE = process.env.SUPABASE_PUBLICA ?? ''
+/** Sin sesión: solo alcanza lo público. */
+export const publico = () => createClient(URL_, CLAVE, { auth: { persistSession: false, autoRefreshToken: false } })
+/** Con la sesión de quien navega: los permisos los decide la base. */
+export async function sesion() {
+  const jar = await cookies()
+  return createServerClient(URL_, CLAVE, {
+    cookies: {
+      getAll: () => jar.getAll(),
+      setAll: nuevas => { try { for (const c of nuevas) jar.set(c.name, c.value, { ...c.options, httpOnly: true, secure: process.env.NODE_ENV === 'production' && !!process.env.VERCEL }) } catch { /* en páginas no se pueden escribir cookies; lo hace la siguiente acción */ } },
+    },
+  })
+}
+
+/** Catálogo compartido entre servidores; el panel lo renueva al guardar. */
+const leer = unstable_cache(async () => {
+  const { data, error } = await publico().rpc('catalogo')
+  if (error || !data) throw new Error('No se pudo leer el catálogo: ' + error?.message)
+  return data as Catalogo
+}, ['catalogo'], { revalidate: 60, tags: ['catalogo'] })
+export const getCatalogo = cache(leer)

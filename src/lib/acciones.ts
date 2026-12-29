@@ -1,0 +1,41 @@
+'use server'
+import { publico, sesion } from './db'
+import type { Pedido } from './tipos'
+
+type R<T> = { ok: true; dato: T } | { ok: false; error: string }
+const falla = (e: { message: string; code?: string }): { ok: false; error: string } => ({ ok: false, error: e.code === 'P0001' ? e.message : 'No se pudo completar. Inténtalo otra vez o escríbenos por WhatsApp.' })
+
+export async function crearPedido(p: Record<string, unknown>): Promise<R<{ token: string }>> {
+  const { data, error } = await publico().rpc('crear_pedido', { p }); return error ? falla(error) : { ok: true, dato: { token: data.token } }
+}
+export async function verCupon(codigo: string, sub: number, env: number): Promise<R<number>> {
+  const { data, error } = await publico().rpc('ver_cupon', { p_codigo: codigo.slice(0, 40), p_sub: sub, p_env: env }); return error ? falla(error) : { ok: true, dato: Number(data) }
+}
+export async function revisarCarrito(items: { id: string; cantidad: number }[]): Promise<{ id: string; alcanza: boolean; maximo: number | null }[]> {
+  const { data } = await publico().rpc('verificar_carrito', { items }); return data ?? []
+}
+export async function simularPago(token: string, aprobado: boolean): Promise<R<boolean>> {
+  const { data, error } = await publico().rpc('simular_pago', { p_token: token, p_aprobado: aprobado }); return error ? falla(error) : { ok: true, dato: data }
+}
+export async function dejarResena(token: string, estrellas: number, texto: string): Promise<R<boolean>> {
+  const { data, error } = await publico().rpc('dejar_resena', { p_token: token, p_estrellas: estrellas, p_texto: texto }); return error ? falla(error) : { ok: true, dato: data }
+}
+export async function pedirAviso(producto: string, correo: string): Promise<R<null>> {
+  const { error } = await publico().rpc('pedir_aviso', { p_producto: producto, p_correo: correo }); return error ? falla(error) : { ok: true, dato: null }
+}
+export async function verPedidos(tokens: string[]): Promise<Pedido[]> {
+  const db = publico(); const r = await Promise.all(tokens.slice(0, 10).map(t => db.rpc('ver_pedido', { p_token: t }))); return r.map(x => x.data).filter(Boolean)
+}
+export async function pedirCodigo(correo: string): Promise<R<null>> {
+  const db = await sesion(); const { error } = await db.auth.signInWithOtp({ email: correo.trim() })
+  return error ? { ok: false, error: 'No pudimos enviar el código a ese correo.' } : { ok: true, dato: null }
+}
+export async function entrarConCodigo(correo: string, codigo: string): Promise<R<null>> {
+  const db = await sesion(); const { error } = await db.auth.verifyOtp({ email: correo.trim(), token: codigo.trim(), type: 'email' })
+  return error ? { ok: false, error: 'El código no es válido o ya venció.' } : { ok: true, dato: null }
+}
+export async function miCuenta(): Promise<{ correo: string; pedidos: Pedido[] } | null> {
+  const db = await sesion(); const { data } = await db.auth.getUser(); if (!data.user) return null
+  const { data: pedidos } = await db.rpc('mis_pedidos'); return { correo: data.user.email ?? '', pedidos: pedidos ?? [] }
+}
+export async function salir() { const db = await sesion(); await db.auth.signOut({ scope: 'local' }) }

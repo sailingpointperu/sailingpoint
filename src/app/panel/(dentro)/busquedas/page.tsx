@@ -1,0 +1,10 @@
+import Link from 'next/link'
+import Accion, { Formulario } from '@/components/panel/Accion'
+import { equipo } from '@/lib/panel'
+import { fechaLima } from '@/lib/reglas'
+export const metadata = { title: 'Búsquedas' }
+export default async function P() { const { db } = await equipo(), [{ data: b }, { data: s }, { data: a }] = await Promise.all([db.from('busquedas').select('texto,resultados').order('id', { ascending: false }).limit(1000), db.from('sinonimos').select('*').order('termino'), db.from('avisos_stock').select('id,correo,creado,productos(id,nombre)').eq('atendido', false).order('id')])
+  const cuenta = (sin: boolean) => { const m = new Map<string, number>(); for (const x of b ?? []) if (!sin || !x.resultados) m.set(x.texto.toLowerCase(), (m.get(x.texto.toLowerCase()) ?? 0) + 1); return [...m].sort((x, y) => y[1] - x[1]).slice(0, 25) }, L = ({ t, l }: { t: string; l: [string, number][] }) => <section className="caja"><h2>{t}</h2><ol>{l.map(([x, n]) => <li key={x}>{x} <b>{n}</b></li>)}</ol>{!l.length && <p>Todavía no hay datos.</p>}</section>
+  return <><h1>Búsquedas</h1><div className="dos"><L t="Sin resultado exacto" l={cuenta(true)} /><L t="Más buscado" l={cuenta(false)} /></div>
+    <section className="caja"><h2>Piden aviso cuando llegue</h2><ul>{(a as any[] ?? []).map(x => <li key={x.id}><Link href={`/panel/productos/${x.productos.id}`}>{x.productos.nombre}</Link> · {x.correo} · {fechaLima(x.creado)} <Accion orden={{ tabla: 'avisos_stock', id: x.id, valores: { atendido: true } }}>Ya avisé</Accion></li>)}</ul>{!a?.length && <p>Nadie está esperando.</p>}</section>
+    <section className="caja"><h2>Sinónimos</h2><p>Si el cliente escribe lo primero, se busca lo segundo.</p><Formulario tabla="sinonimos" campos={[{ k: 'termino', t: 'El cliente escribe', req: true }, { k: 'equivale', t: 'Buscar como', req: true }]} boton="Agregar" /><ul className="columnas">{s?.map(x => <li key={x.termino}>{x.termino} → {x.equivale} <Accion orden={{ quitar: 'sinonimos', id: x.termino }}>×</Accion></li>)}</ul></section></> }
