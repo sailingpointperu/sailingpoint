@@ -27,3 +27,10 @@ const leer = unstable_cache(async () => {
   return data as Catalogo
 }, ['catalogo'], { revalidate: 60, tags: ['catalogo'] })
 export const getCatalogo = cache(leer)
+
+export type Saber = { sitios: string[]; saberes: { tipo: 'respuesta' | 'pagina'; pregunta: string; respuesta: string }[] }
+/** Lo aprobado por el equipo para el asistente. La base solo entrega textos sin costos ni datos de clientes. */
+export const getSaber = cache(unstable_cache(async (): Promise<Saber> => {
+  const { data, error } = await publico().rpc('saber_asistente'); if (error) throw new Error('saber: ' + error.message)
+  return { saberes: data.saberes, sitios: [...new Set(String(data.sitios).toLowerCase().split(/[\s,;]+/).map(x => x.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter(x => /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(x)))].slice(0, 30) }
+}, ['saber'], { revalidate: 60, tags: ['catalogo'] }))

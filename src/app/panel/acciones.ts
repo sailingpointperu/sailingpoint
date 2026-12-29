@@ -1,6 +1,7 @@
 'use server'
 import { randomUUID } from 'node:crypto'
-import { revalidatePath, updateTag } from 'next/cache'
+import { revalidatePath, revalidateTag, updateTag } from 'next/cache'
+import { after } from 'next/server'
 import { redirect } from 'next/navigation'
 import sharp from 'sharp'
 import { plano } from '@/lib/busqueda'
@@ -15,7 +16,11 @@ const res = (error: { message: string; code?: string } | null, dato?: unknown): 
   if (error.code !== 'P0001') console.error('panel', error.code, error.message)
   return { ok: false, error: error.code === 'P0001' ? error.message : error.code === '42501' ? 'No tienes permiso para esto.' : error.code === '23505' ? 'Ya existe uno igual.' : error.code === '23514' ? 'Hay un valor que no es válido.' : 'No se pudo guardar. Inténtalo otra vez.' }
 }
-const refrescar = () => { updateTag('catalogo'); revalidatePath('/', 'layout') }
+const refrescar = () => {
+  updateTag('catalogo'); revalidatePath('/', 'layout')
+  // Si justo se estaba armando el catálogo, pudo guardarse con el dato anterior: se vence otra vez cuando esa lectura ya terminó.
+  after(async () => { await new Promise(r => setTimeout(r, 2000)); revalidateTag('catalogo', { expire: 0 }); revalidatePath('/', 'layout') })
+}
 
 export async function entrar(correo: string, clave: string): Promise<R> {
   const db = await sesion(); const { error } = await db.auth.signInWithPassword({ email: correo.trim(), password: clave })
@@ -40,7 +45,7 @@ const TABLAS: Record<string, { id: string; campos: string[] }> = {
   banners: { id: 'id', campos: ['grupo', 'titulo', 'subtitulo', 'boton', 'enlace', 'imagen', 'imagen_movil', 'color', 'posicion', 'orden', 'visible'] },
   cupones: { id: 'codigo', campos: ['codigo', 'tipo', 'valor', 'saldo', 'minimo', 'usos_max', 'vence', 'activo', 'nota'] }, productos: { id: 'id', campos: ['visible', 'destacado', 'orden'] },
   sinonimos: { id: 'termino', campos: ['termino', 'equivale'] }, zonas_envio: { id: 'distrito', campos: ['distrito', 'tarifa', 'gratis_desde'] }, ajustes: { id: 'clave', campos: ['valor'] },
-  avisos_stock: { id: 'id', campos: ['atendido'] }, equipo: { id: 'user_id', campos: ['rol', 'activo'] },
+  avisos_stock: { id: 'id', campos: ['atendido'] }, consultas: { id: 'id', campos: ['atendida', 'nota'] }, saberes: { id: 'id', campos: ['tipo', 'pregunta', 'respuesta', 'activo', 'consulta_id'] }, equipo: { id: 'user_id', campos: ['rol', 'activo'] },
 }
 export async function guardar(tabla: string, id: string | number | null, valores: Record<string, unknown>): Promise<R> {
   const { db, yo } = await equipo(), t = Object.hasOwn(TABLAS, tabla) ? TABLAS[tabla] : null; if (!t) return { ok: false, error: 'Tabla no válida.' }
