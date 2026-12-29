@@ -17,7 +17,7 @@ export default function Listado({ lista, barcos, sinBarco = false, relevancia = 
   const pasa = (p: T, salvo?: Clave) => (Object.keys(f) as Clave[]).every(k => k === salvo || !f[k].length || valores(p, k).some(v => f[k].includes(v))) && (!stock || p.hay) && (!homo || String(p.homologado) === homo) && (!max || (p.desde !== null && p.desde <= Number(max)))
   const res = useMemo(() => { const r = lista.filter(p => pasa(p)); const pr = (p: T) => p.desde ?? Infinity
     if (orden === 'menor') r.sort((a, b) => pr(a) - pr(b)); if (orden === 'mayor') r.sort((a, b) => (b.desde ?? -1) - (a.desde ?? -1)); if (orden === 'nuevo') r.sort((a, b) => b.creado.localeCompare(a.creado))
-    if (orden === 'rec' && !relevancia) r.sort((a, b) => Number(b.hay || b.cotizar) - Number(a.hay || a.cotizar)); return r }, [lista, f, stock, homo, max, orden])
+    if (orden === 'rec' && !relevancia) r.sort((a, b) => Number(b.hay || b.cotizar) - Number(a.hay || a.cotizar) || Number(a.segunda) - Number(b.segunda)); return r }, [lista, f, stock, homo, max, orden])
   const activos = Object.values(f).flat().length + Number(stock) + Number(!!homo) + Number(!!max)
   const limpiar = () => { setF({ barco: [], marca: [], talla: [], color: [] }); setStock(false); setHomo(''); setMax('') }
   const grupo = (k: Clave) => {

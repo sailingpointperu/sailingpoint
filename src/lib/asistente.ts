@@ -1,4 +1,5 @@
 import 'server-only'
+import { principales } from './categorias'
 import Anthropic from '@anthropic-ai/sdk'
 import datos from '../../datos/catalogo.json'
 import paginas from '../../datos/paginas.json'
@@ -93,7 +94,7 @@ Límites
 
 Vocabulario: ILCA y Laser son la misma clase. Cinchas, bandas y lingas son lo mismo. Opti es Optimist.
 
-Categorías: ${cat.categorias.filter(c => !c.padre).map(c => c.nombre).join(', ')}.
+Categorías: ${principales(cat.categorias).map(c => c.nombre).join(', ')}.
 
 Información de la tienda
 ${paginas.filter(p => ['nosotros', 'envios-y-pagos', 'cambios-y-devoluciones'].includes(p.slug)).map(p => `## ${p.titulo}\n${p.texto}`).join('\n\n')}

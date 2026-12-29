@@ -2,13 +2,13 @@ import Link from 'next/link'
 import Asistente from '@/components/Asistente'
 import Cabecera from '@/components/Cabecera'
 import { Wsp } from '@/components/iconos'
+import { arbol } from '@/lib/categorias'
 import { getCatalogo } from '@/lib/db'
 import { whatsapp } from '@/lib/reglas'
 export const revalidate = 60
 export default async function Tienda({ children }: { children: React.ReactNode }) {
   const cat = await getCatalogo(), a = cat.ajustes
-  const usados = new Set(cat.productos.flatMap(p => [p.categoria, p.subcategoria]))
-  const menu = cat.categorias.filter(c => !c.padre && usados.has(c.slug)).map(c => ({ slug: c.slug, nombre: c.nombre, hijos: cat.categorias.filter(h => h.padre === c.slug && usados.has(h.slug)).map(h => ({ slug: h.slug, nombre: h.nombre })) }))
+  const menu = arbol(cat.categorias, cat.productos)
   const prom = cat.resenas.length ? cat.resenas.reduce((s, r) => s + r.estrellas, 0) / cat.resenas.length : 5
   return <>
     <a className="saltar" href="#contenido">Ir al contenido</a>

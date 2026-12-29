@@ -4,7 +4,7 @@ import { Der, Izq } from './iconos'
 /** Fila que se desliza hacia el costado: con el dedo, con las flechas o con las barritas. */
 export default function Fila({ children, nombre, clase = '' }: { children: React.ReactNode; nombre: string; clase?: string }) {
   const caja = useRef<HTMLDivElement>(null), n = Children.count(children), [e, setE] = useState({ pag: 0, total: 1, ini: true, fin: false })
-  const medir = () => { const c = caja.current; if (!c) return; const total = Math.max(1, Math.ceil((c.scrollWidth - 8) / c.clientWidth)), max = c.scrollWidth - c.clientWidth; setE({ total, pag: max < 5 ? 0 : Math.round(c.scrollLeft / max * (total - 1)), ini: c.scrollLeft < 5, fin: c.scrollLeft > max - 5 }) }
+  const medir = () => { const c = caja.current; if (!c?.clientWidth) return; const total = Math.max(1, Math.ceil((c.scrollWidth - 8) / c.clientWidth)), max = c.scrollWidth - c.clientWidth; setE({ total, pag: max < 5 ? 0 : Math.round(c.scrollLeft / max * (total - 1)), ini: c.scrollLeft < 5, fin: c.scrollLeft > max - 5 }) }
   useEffect(() => { medir(); const o = new ResizeObserver(medir); if (caja.current) o.observe(caja.current); return () => o.disconnect() }, [n])
   const mover = (d: number) => caja.current?.scrollBy({ left: d * caja.current.clientWidth * .92, behavior: 'smooth' })
   return <div className={'deslizable ' + clase} role="region" aria-label={nombre}>
