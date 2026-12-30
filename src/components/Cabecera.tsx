@@ -14,7 +14,7 @@ export default function Cabecera({ menu, barcos, marcas, promedio }: { menu: Nod
   const n = useCarrito().reduce((s, i) => s + i.cantidad, 0), ruta = usePathname(), [abierto, setAbierto] = useState<string | null>(null), [busca, setBusca] = useState(false), zona = useRef<HTMLDivElement>(null)
   useEffect(() => { setAbierto(null); setBusca(false) }, [ruta])
   useEffect(() => { if (busca) zona.current?.querySelector('input')?.focus() }, [busca])
-  const todo: Nodo[] = [...menu, { nombre: 'Ofertas y 2da', href: '/ofertas', hijos: [] }], porBarco: Nodo = { nombre: 'Búsqueda por barco', href: '/barco', hijos: barcos.map(b => ({ nombre: b.nombre, href: `/barco/${b.slug}`, hijos: [] })) }, porMarca: Nodo = { nombre: 'Búsqueda por marca', href: '/marca', hijos: marcas.map(m => ({ nombre: m.nombre, href: `/marca/${m.slug}`, hijos: [] })) }
+  const todo: Nodo[] = [...menu, { nombre: 'Ofertas y 2da', href: '/ofertas', hijos: [] }], porBarco: Nodo = { nombre: '¿Qué deporte de mar practicas?', href: '/barco', hijos: barcos.map(b => ({ nombre: b.nombre, href: `/barco/${b.slug}`, hijos: [] })) }, porMarca: Nodo = { nombre: 'Búsqueda por marca', href: '/marca', hijos: marcas.map(m => ({ nombre: m.nombre, href: `/marca/${m.slug}`, hijos: [] })) }
   const lista = (l: Nodo[], fin: Nodo) => <ul>{l.map(h => <li key={h.href}><Link href={h.href}>{h.nombre}</Link></li>)}<li><Link href={fin.href} className="todo">Ver todo {fin.nombre}</Link></li></ul>
   const activo = (g: Nodo) => [g, ...g.hijos].some(x => ruta === x.href || ruta.startsWith(x.href + '/'))
   const grupo = (g: Nodo) => { const ancho = g.hijos.some(h => h.hijos.length); return (

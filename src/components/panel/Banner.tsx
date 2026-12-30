@@ -1,7 +1,7 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { subirFoto } from '@/app/panel/acciones'
+import { permisoVideo, subirFoto } from '@/app/panel/acciones'
 import { foto } from '@/lib/reglas'
 import { ejecutar, Formulario } from './Accion'
 export default function Banner({ b }: { b: any }) { const [img, setImg] = useState<string>(b?.imagen ?? ''), [mov, setMov] = useState<string>(b?.imagen_movil ?? ''), [e, setE] = useState('')
@@ -10,3 +10,14 @@ export default function Banner({ b }: { b: any }) { const [img, setImg] = useSta
 /** Foto de cada barco en la portada: se guarda apenas se elige. */
 export function FotoBarco({ b }: { b: { slug: string; nombre: string; imagen: string | null } }) { const router = useRouter(), [e, setE] = useState(''), [oc, setOc] = useState(false)
   return <label className="campo"><span>{b.nombre}{oc && ' · subiendo…'}</span>{b.imagen && <img src={foto(b.imagen)} alt="" className="vista" />}<input type="file" accept="image/*" disabled={oc} onChange={async ev => { const a = ev.target.files?.[0]; if (!a) return; setOc(true); setE(''); const f = new FormData(); f.set('foto', a); const r = await subirFoto(f).catch(() => null), g = r?.ok ? await ejecutar({ tabla: 'barcos', id: b.slug, valores: { imagen: r.dato } }) : r; setOc(false); if (g?.ok) router.refresh(); else setE(g?.error ?? 'No se pudo subir. Prueba con una foto de menos de 4 MB.') }} />{e && <em className="error">{e}</em>}</label> }
+/** ¿Lo puede mostrar el navegador? Algunos videos de iPhone (HEVC) no corren en todos los equipos. */
+const seVe = (a: File) => new Promise<boolean>(si => { const v = document.createElement('video'), u = URL.createObjectURL(a), fin = (x: boolean) => { clearTimeout(t); URL.revokeObjectURL(u); si(x) }, t = setTimeout(() => fin(false), 8000); v.muted = true; v.preload = 'auto'; v.onloadeddata = () => fin(v.videoWidth > 0); v.onerror = () => fin(false); v.src = u })
+/** Video de un reel: se sube directo y se guarda apenas se elige. */
+export function VideoReel({ b }: { b: { id: number; titulo: string; imagen: string; video: string | null } }) { const router = useRouter(), [e, setE] = useState(''), [oc, setOc] = useState(false)
+  const subir = async (a: File) => {
+    if (a.size > 40 * 1048576) return 'Pesa más de 40 MB. Prueba con una versión más corta o liviana.'
+    if (!await seVe(a)) return 'Este navegador no puede mostrar ese video. Descárgalo desde Instagram o guárdalo como MP4 (H.264).'
+    const p = await permisoVideo().catch(() => null); if (!p?.ok) return p?.error ?? 'No se pudo preparar la subida.'
+    const r = await fetch(p.dato.subir, { method: 'PUT', headers: { 'content-type': 'video/mp4', 'cache-control': 'max-age=31536000' }, body: a }).catch(() => null); if (!r?.ok) return 'No se pudo subir el video. Inténtalo otra vez.'
+    const g = await ejecutar({ tabla: 'banners', id: b.id, valores: { video: p.dato.video } }); return g.ok ? '' : g.error ?? 'No se pudo guardar.' }
+  return <label className="campo"><span>{b.titulo} · {oc ? 'subiendo…' : b.video ? 'con video' : 'falta el video'}</span><img src={foto(b.imagen)} alt="" className="vista" /><input type="file" accept="video/mp4,video/quicktime" disabled={oc} onChange={async ev => { const a = ev.target.files?.[0]; if (!a) return; setOc(true); setE(''); const x = await subir(a); setOc(false); if (x) setE(x); else router.refresh() }} />{e && <em className="error" role="alert">{e}</em>}</label> }

@@ -66,6 +66,12 @@ export async function subirFoto(f: FormData): Promise<R> {
   const nombre = randomUUID() + '.webp', { error } = await db.storage.from('fotos').upload(nombre, webp, { contentType: 'image/webp', cacheControl: '31536000' })
   return error ? { ok: false, error: 'No se pudo subir la foto.' } : { ok: true, dato: db.storage.from('fotos').getPublicUrl(nombre).data.publicUrl }
 }
+/** Permiso de un solo uso para que el navegador suba el video directo al almacenamiento: por aquí no pasan más de 4 MB. */
+export async function permisoVideo(): Promise<R> {
+  const { db } = await equipo(), nombre = randomUUID() + '.mp4', { data, error } = await db.storage.from('videos').createSignedUploadUrl(nombre)
+  if (error) console.error('panel video', error.message)
+  return error ? { ok: false, error: 'No se pudo preparar la subida.' } : { ok: true, dato: { subir: data.signedUrl, video: db.storage.from('videos').getPublicUrl(nombre).data.publicUrl } }
+}
 export type Opcion = { id: string; nombre: string; codigo: string; precio: number | null; stock: number; imagen: string | null; porCantidad: { desde: number; precio: number }[] }
 export async function buscarVariantes(q: string): Promise<Opcion[]> {
   const { db } = await equipo(), ws = plano(q).split(/\s+/).filter(Boolean); if (!ws.length) return []
