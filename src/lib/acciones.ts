@@ -1,6 +1,9 @@
 'use server'
 import { headers } from 'next/headers'
+import { after } from 'next/server'
+import { mandarHoja } from './correos'
 import { publico, sesion } from './db'
+import type { Reclamo } from './reclamos'
 import type { Pedido } from './tipos'
 
 type R<T> = { ok: true; dato: T } | { ok: false; error: string }
@@ -8,7 +11,7 @@ const falla = (e: { message: string; code?: string }): { ok: false; error: strin
 
 const MUCHO = { ok: false as const, error: 'Hiciste muchos intentos hoy. Escríbenos por WhatsApp y te ayudamos.' }
 /** Límite diario por visitante. Si el control falla, no frena la compra: la base mantiene su tope general. */
-async function permiso(que: 'pedido' | 'cupon' | 'aviso' | 'codigo' | 'resena') { const { data } = await publico().rpc('permiso', { p_que: que, p_visitante: (await headers()).get('x-real-ip') ?? 'local' }); return data !== false }
+async function permiso(que: 'pedido' | 'cupon' | 'aviso' | 'codigo' | 'resena' | 'reclamo') { const { data } = await publico().rpc('permiso', { p_que: que, p_visitante: (await headers()).get('x-real-ip') ?? 'local' }); return data !== false }
 
 export async function crearPedido(p: Record<string, unknown>): Promise<R<{ token: string }>> {
   if (!await permiso('pedido')) return MUCHO
@@ -52,3 +55,10 @@ export async function miCuenta(): Promise<{ correo: string; pedidos: Pedido[] } 
   const { data: pedidos } = await db.rpc('mis_pedidos'); return { correo: data.user.email ?? '', pedidos: pedidos ?? [] }
 }
 export async function salir() { const db = await sesion(); await db.auth.signOut({ scope: 'local' }) }
+/** Registra la hoja y, si la pidió, le manda su copia sin hacerlo esperar. */
+export async function crearReclamo(p: unknown): Promise<R<string>> {
+  if (!await permiso('reclamo')) return { ok: false, error: 'Hoy ya registraste varias hojas desde este equipo. Escríbenos por WhatsApp o correo y la registramos contigo.' }
+  const db = publico(), { data, error } = await db.rpc('crear_reclamo', { p }); if (error) return falla(error)
+  after(async () => { const { data: r } = await db.rpc('ver_reclamo', { p_id: data }); if ((r as Reclamo | null)?.quiere_copia) await db.rpc('reclamo_copia', { p_id: data, p_error: await mandarHoja(r as Reclamo) }) })
+  return { ok: true, dato: data as string }
+}

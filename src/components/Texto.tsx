@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 const URLS = /(https?:\/\/[^\s)]+)/
 /** Muestra los textos migrados: párrafos, listas, títulos y negritas. Nunca interpreta HTML. */
-const linea = (t: string): ReactNode[] => t.split(/(\*\*[^*]+\*\*|https?:\/\/[^\s)]+)/).map((x, i) => x.startsWith('**') ? <b key={i}>{x.slice(2, -2)}</b> : URLS.test(x) ? <a key={i} href={x} target="_blank" rel="noreferrer">{x.length > 60 ? 'Ver enlace' : x}</a> : x.replace(/(^|\s)\*(\S[^*]*)\*/g, '$1$2'))
+const linea = (t: string): ReactNode[] => t.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(\/[^)\s]*\)|https?:\/\/[^\s)]+)/).map((x, i) => { const e = x.match(/^\[([^\]]+)\]\((\/(?!\/)[^)]*)\)$/); if (e) return <a key={i} href={e[2]}>{e[1]}</a>; return x.startsWith('**') ? <b key={i}>{x.slice(2, -2)}</b> : URLS.test(x) ? <a key={i} href={x} target="_blank" rel="noreferrer">{x.length > 60 ? 'Ver enlace' : x}</a> : x.replace(/(^|\s)\*(\S[^*]*)\*/g, '$1$2') })
 export default function Texto({ t }: { t: string }) {
   const out: ReactNode[] = []; let items: { t: string; n: boolean }[] = []
   const cerrar = () => { if (items.length) { const L = items[0].n ? 'ol' : 'ul'; out.push(<L key={out.length}>{items.map((x, i) => <li key={i}>{linea(x.t)}</li>)}</L>); items = [] } }

@@ -6,8 +6,8 @@ import { redirect } from 'next/navigation'
 import sharp from 'sharp'
 import { plano } from '@/lib/busqueda'
 import { sesion } from '@/lib/db'
-import { armarComprobante, enviarNubefact } from '@/lib/comprobante'
-import { armarCorreo, mandar } from '@/lib/correos'
+import { emitir } from '@/lib/comprobante'
+import { armarCorreo, mandar, mandarHoja } from '@/lib/correos'
 import { equipo, todas } from '@/lib/panel'
 
 type R = { ok: boolean; error?: string; dato?: any }
@@ -34,7 +34,7 @@ export async function activar(correo: string, codigo: string, clave: string): Pr
 }
 export async function salirPanel() { const db = await sesion(); await db.auth.signOut({ scope: 'local' }); redirect('/panel/entrar') }
 
-const FUNCIONES = ['equipo_estado', 'equipo_separar', 'equipo_envio', 'equipo_stock', 'equipo_crear_pedido', 'equipo_guardar_producto', 'equipo_masivo', 'equipo_invitar', 'equipo_orden', 'equipo_crm', 'equipo_cotizar', 'equipo_cotizacion_estado', 'equipo_cotizacion_ordenes', 'equipo_clave_sync'] as const
+const FUNCIONES = ['equipo_estado', 'equipo_separar', 'equipo_envio', 'equipo_stock', 'equipo_crear_pedido', 'equipo_guardar_producto', 'equipo_masivo', 'equipo_invitar', 'equipo_orden', 'equipo_crm', 'equipo_cotizar', 'equipo_cotizacion_estado', 'equipo_cotizacion_ordenes', 'equipo_clave_sync', 'equipo_responder_reclamo'] as const
 export async function llamar(fn: (typeof FUNCIONES)[number], args: Record<string, unknown>): Promise<R> {
   const { db } = await equipo(); if (!FUNCIONES.includes(fn)) return { ok: false, error: 'Acción no válida.' }
   const { data, error } = await db.rpc(fn, args); if (!error) refrescar(); return res(error, data)
@@ -95,5 +95,10 @@ export async function emitirDemo(id: number): Promise<R> {
   if (!process.env.NUBEFACT_RUTA || !process.env.NUBEFACT_TOKEN || process.env.NUBEFACT_DEMO !== 'si') return { ok: false, error: 'Falta conectar la cuenta demo de Nubefact.' }
   const { data: c } = await db.from('comprobantes').select('*,pedidos(*,pedido_items(*))').eq('id', id).maybeSingle(); if (!c || c.estado !== 'prueba') return { ok: false, error: 'Solo se prueban comprobantes de prueba.' }
   const serie = c.tipo === 'factura' ? process.env.NUBEFACT_SERIE_FACTURA || 'FFF1' : process.env.NUBEFACT_SERIE_BOLETA || 'BBB1', n = await db.rpc('equipo_numerar', { p_id: id, p_serie: serie }); if (n.error) return res(n.error)
-  const r = await enviarNubefact(armarComprobante(c.pedidos, c.tipo, serie, n.data)); await db.rpc('equipo_comprobante', { p_id: id, p_enlace: r.enlace ?? null, p_error: r.error ?? null }); revalidatePath('/panel/comprobantes'); return r.error ? { ok: false, error: r.error } : { ok: true }
+  const r = await emitir({ tipo: c.tipo, serie, numero: n.data, pedido: c.pedidos }, c.intentos > 0); await db.rpc('equipo_comprobante', { p_id: id, p_enlace: r.enlace ?? null, p_error: r.error ?? null, p_sunat: r.sunat ?? null }); revalidatePath('/panel/comprobantes'); return r.error ? { ok: false, error: r.error } : { ok: true }
+}
+/** Copia de la hoja que pidió el consumidor. */
+export async function copiaReclamo(id: string): Promise<R> {
+  const { db } = await equipo(), { data } = await db.from('reclamos').select('*').eq('id', id).maybeSingle(); if (!data) return { ok: false, error: 'No se encontró la hoja.' }
+  const error = await mandarHoja(data); await db.rpc('reclamo_copia', { p_id: id, p_error: error }); revalidatePath('/panel/reclamos'); return error ? { ok: false, error } : { ok: true }
 }

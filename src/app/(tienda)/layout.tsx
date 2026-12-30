@@ -21,7 +21,7 @@ export default async function Tienda({ children }: { children: React.ReactNode }
     <footer className="pie"><div className="contenedor">
       <div><img src="/logo.webp" alt="Sailing Point" width="86" height="86" /><p>Vela ligera en Perú, hecha por navegantes.</p></div>
       <div><h2>Información</h2><Link href="/info/nosotros">Acerca de nosotros</Link><Link href="/preguntas">Preguntas frecuentes</Link><Link href="/info/envios-y-pagos">Envíos y pagos</Link><Link href="/info/cambios-y-devoluciones">Devoluciones</Link><Link href="/blog">Blog</Link></div>
-      <div><h2>Legal</h2><Link href="/info/terminos">Términos y condiciones</Link><Link href="/info/privacidad">Políticas y privacidad</Link><a href={(a as any).reclamos} target="_blank" rel="noreferrer">Libro de reclamaciones</a></div>
+      <div><h2>Legal</h2><Link href="/info/terminos">Términos y condiciones</Link><Link href="/info/privacidad">Política de privacidad</Link><Link className="libro" href="/libro-de-reclamaciones">Libro de Reclamaciones</Link></div>
       <div><h2>Contacto</h2><a href={whatsapp(a.whatsapp, 'Hola, Sailing Point. Tengo una consulta.')} target="_blank" rel="noreferrer">WhatsApp +51 962 007 830</a><a href={a.instagram} target="_blank" rel="noreferrer">Instagram @sailingpoint_</a><Link href="/cuenta">Mis pedidos</Link><Link href="/segunda-mano">Segunda mano</Link></div>
     </div><p className="legal contenedor">SAILING POINT S.A.C. · RUC 20610482989 · Santiago de Surco, Lima</p></footer>
     <Asistente whatsapp={a.whatsapp} />

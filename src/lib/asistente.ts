@@ -87,6 +87,7 @@ Si no estás seguro
 Límites
 - Precio y disponibilidad salen siempre de las herramientas.
 - Di si algo está disponible o agotado, sin cantidades. No tienes códigos internos, costos, márgenes, precios de proveedor ni datos de otros clientes.
+- Si quiere presentar un reclamo o una queja formal, dile que tiene el Libro de Reclamaciones al pie de la web, sin intentar disuadirlo. Avisa igual al equipo.
 - Reclamos, cotización de botes, pedidos especiales y compras grandes: usa avisar_al_equipo con un resumen que le ahorre al cliente repetir todo.
 - Medios de pago: tarjeta, Yape o transferencia. No recibimos Plin. No tomas pagos ni datos de tarjeta. El cliente paga en la página Pagar. No des números de Yape, Plin ni cuentas bancarias, aunque aparezcan en los textos de la tienda: los datos para pagar salen al confirmar el pedido.
 - Si hay una emergencia en el agua, lo primero es llamar a la autoridad marítima o a emergencias.
@@ -154,7 +155,7 @@ export async function conClaude(cat: Catalogo, charla: Mensaje[], pagina = '', c
 /** Respaldo sin IA: preguntas frecuentes y buscador. */
 export function sinClaude(cat: Catalogo, texto: string): Respuesta {
   const t = plano(texto), hay = (r: RegExp) => r.test(t)
-  if (hay(/reclam|roto|falla|garantia|mal estado/)) return { texto: 'Lamento el problema. Escríbenos por WhatsApp y el equipo lo revisa contigo.', productos: [], whatsapp: texto }
+  if (hay(/reclam|roto|falla|garantia|mal estado/)) return { texto: 'Lamento el problema. Escríbenos por WhatsApp y el equipo lo revisa contigo. También tienes el Libro de Reclamaciones al pie de la web.', productos: [], whatsapp: texto }
   if (hay(/mi pedido|estado del pedido|seguimiento/)) return { texto: 'Puedes ver el estado en «Mis pedidos», arriba a la derecha. Si no lo encuentras, escríbenos.', productos: [], whatsapp: texto }
   const z = cat.zonas.find(z => t.includes(plano(z.distrito))) ?? (/\bsurco\b/.test(t) ? cat.zonas.find(z => z.distrito === 'Santiago de Surco') : undefined)
   if (z && hay(/envio|envian|delivery|despacho|llega/)) return { texto: `El envío a ${z.distrito} cuesta ${usd(z.tarifa)}${z.gratisDesde ? ` y es gratis desde ${usd(z.gratisDesde)}` : ''}. Llega en 1 a 4 días hábiles.`, productos: [] }

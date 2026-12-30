@@ -21,8 +21,23 @@ export function revisarComprobante(j: ReturnType<typeof armarComprobante>) {
   if (j.tipo_de_comprobante === 1 && !rucValido(j.cliente_numero_de_documento)) e.push('El RUC no es válido.'); if (j.tipo_de_comprobante === 1 && j.cliente_direccion.trim().length < 5) e.push('Falta la dirección fiscal.'); if (j.cliente_tipo_de_documento === '1' && !/^\d{8}$/.test(j.cliente_numero_de_documento)) e.push('El DNI debe tener 8 dígitos.')
   if (j.tipo_de_comprobante === 2 && j.cliente_tipo_de_documento === '-' && j.total * j.tipo_de_cambio > 700) e.push('Supera S/ 700: falta el documento.'); if (j.total <= 0) e.push('El total es cero.'); return e
 }
-export async function enviarNubefact(j: ReturnType<typeof armarComprobante>, ruta = process.env.NUBEFACT_RUTA!, token = process.env.NUBEFACT_TOKEN!): Promise<{ enlace?: string; error?: string }> {
-  const malo = revisarComprobante(j); if (malo.length) return { error: malo.join(' ') }
-  try { const r = await fetch(ruta, { method: 'POST', headers: { authorization: `Token token="${token}"`, 'content-type': 'application/json' }, body: JSON.stringify(j), signal: AbortSignal.timeout(30_000) }), x = await r.json().catch(() => null)
-    if (!r.ok || !x || x.errors) return { error: String(x?.errors ?? `Nubefact respondió ${r.status}`).slice(0, 300) }; return { enlace: x.enlace_del_pdf || x.enlace } } catch { return { error: 'Nubefact no respondió. Inténtalo otra vez.' } }
+export type Emision = { enlace?: string; error?: string; sunat?: 'aceptado' | 'en_proceso' | 'rechazado' | 'revisar' }
+/** Lee la respuesta de Nubefact. Tener PDF no significa que SUNAT lo aceptó. */
+export function leerNubefact(ok: boolean, estado: number, x: any): Emision & { codigo?: number } {
+  if (!ok || !x || x.errors) { const codigo = Number(x?.codigo) || undefined; return { codigo, error: String(x?.errors ?? `Nubefact respondió ${estado}`).slice(0, 300), ...(codigo && codigo >= 20 && codigo < 23 ? { sunat: 'revisar' as const } : {}) } }
+  const enlace = x.enlace_del_pdf || x.enlace || undefined, cod = String(x.sunat_responsecode ?? '').trim()
+  if (x.aceptada_por_sunat === true) return { enlace, sunat: 'aceptado' }
+  if (cod && cod !== '0') return { enlace, sunat: 'rechazado', error: `SUNAT ${cod}: ${x.sunat_description || 'comprobante rechazado'}`.slice(0, 300) }
+  return { enlace, sunat: 'en_proceso' }
+}
+async function pedir(cuerpo: object, ruta: string, token: string) {
+  try { const r = await fetch(ruta, { method: 'POST', headers: { authorization: `Token token="${token}"`, 'content-type': 'application/json' }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(20_000) }); return leerNubefact(r.ok, r.status, await r.json().catch(() => null)) } catch { return { error: 'Nubefact no respondió. Se puede intentar otra vez.' } as ReturnType<typeof leerNubefact> }
+}
+/** Emite un comprobante ya numerado. Si pudo haberse enviado antes, primero pregunta: así un corte de red nunca crea dos. */
+export async function emitir(c: { tipo: 'boleta' | 'factura'; serie: string; numero: number; pedido: Ped }, antes: boolean, ruta = process.env.NUBEFACT_RUTA!, token = process.env.NUBEFACT_TOKEN!): Promise<Emision> {
+  const j = armarComprobante(c.pedido, c.tipo, c.serie, c.numero), malo = revisarComprobante(j), consulta = { operacion: 'consultar_comprobante', tipo_de_comprobante: j.tipo_de_comprobante, serie: c.serie, numero: c.numero }
+  const limpio = ({ codigo: _, ...r }: ReturnType<typeof leerNubefact>): Emision => r
+  if (antes) { const r = await pedir(consulta, ruta, token); if (r.codigo !== 24) return limpio(r) }
+  if (malo.length) return { error: malo.join(' '), sunat: 'revisar' }
+  const r = await pedir(j, ruta, token); return limpio(r.codigo === 23 ? await pedir(consulta, ruta, token) : r)
 }

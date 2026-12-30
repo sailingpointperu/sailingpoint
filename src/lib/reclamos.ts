@@ -1,0 +1,8 @@
+export type Reclamo = { id: string; numero: number; prueba: boolean; creado: string; vence: string; nombre: string; domicilio: string; tipo_doc: string; documento: string; telefono: string; correo: string; apoderado: { nombre: string; domicilio: string; telefono: string; correo: string } | null; bien: 'producto' | 'servicio'; descripcion: string; pedido: string | null; monto: number | null; moneda: 'USD' | 'PEN'; tipo: 'reclamo' | 'queja'; detalle: string; solicitud: string; responder_por: 'correo' | 'carta'; quiere_copia: boolean; copia?: string | null; acciones?: string | null; respuesta?: string | null; respondido: string | null; respondido_por?: string | null }
+export const PROVEEDOR = { razon: 'SAILING POINT S.A.C.', ruc: '20610482989', domicilio: 'Jr. Marginal de la Selva, Urb. Residencial Higuereta, Santiago de Surco, Lima' }
+/** Número correlativo y año, como en el formato oficial. Las hojas de prueba se distinguen a simple vista. */
+export const numeroHoja = (r: Pick<Reclamo, 'numero' | 'prueba' | 'creado'>) => `${r.prueba ? 'PRUEBA-' : ''}${String(r.numero).padStart(9, '0')}-${new Intl.DateTimeFormat('en', { timeZone: 'America/Lima', year: 'numeric' }).format(new Date(r.creado))}`
+export const montoHoja = (r: Pick<Reclamo, 'monto' | 'moneda'>) => r.monto === null ? 'No indicado' : `${r.moneda === 'PEN' ? 'S/' : 'US$'} ${Number(r.monto).toFixed(2)}`
+/** Fechas sin hora (AAAA-MM-DD) escritas día/mes/año, sin que la zona horaria las corra. */
+export const diaHoja = (f: string) => f.slice(0, 10).split('-').reverse().join('/')
+export const diasPara = (vence: string, hoy = new Date()) => Math.round((Date.parse(vence) - Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(hoy))) / 86400000)

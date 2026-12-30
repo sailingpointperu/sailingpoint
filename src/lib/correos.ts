@@ -1,4 +1,5 @@
-import { usd } from './reglas'
+import { fechaLima, usd } from './reglas'
+import { montoHoja, numeroHoja, PROVEEDOR, type Reclamo } from './reclamos'
 import { WEB } from './web'
 const h = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 export const TIPOS: Record<string, string> = { recibido: 'Pedido recibido', envio_listo: 'Costo de envío listo', pagado: 'Pago confirmado', en_ruta: 'En camino o listo para recoger', entregado: 'Entregado', cancelado: 'Pedido cancelado' }
@@ -11,4 +12,13 @@ export function armarCorreo(p: any, tipo: string) {
 }
 export async function mandar(para: string, subject: string, html: string, clave: string): Promise<string | null> {
   try { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json', 'idempotency-key': clave }, body: JSON.stringify({ from: process.env.CORREO_DESDE, to: [para], subject, html }), signal: AbortSignal.timeout(15_000) }); if (r.ok) return null; const x = await r.json().catch(() => null); return String(x?.message ?? `Error ${r.status}`).slice(0, 300) } catch { return 'El servicio de correo no respondió.' }
+}
+/** Copia de la Hoja de Reclamación. Las hojas de prueba van siempre a la dirección de prueba. */
+export function armarHoja(r: Reclamo) {
+  const n = numeroHoja(r), f = (a: string, b: unknown) => `<tr><td style="padding:6px 12px 6px 0;vertical-align:top;color:#4d6870">${a}</td><td style="padding:6px 0;white-space:pre-wrap">${h(b)}</td></tr>`
+  return { asunto: `Copia de tu ${r.tipo} N.º ${n}`, html: `<!doctype html><html lang="es"><body style="margin:0;background:#edf2f4;font-family:Arial,sans-serif;color:#17323a"><div style="max-width:600px;margin:0 auto;padding:24px"><div style="background:#fff;padding:24px"><h1 style="font-size:20px;margin:0">Libro de Reclamaciones</h1><p>Hoja de Reclamación N.º ${n}</p><table style="width:100%;border-collapse:collapse">${f('Fecha', fechaLima(r.creado, true))}${f('Proveedor', `${PROVEEDOR.razon} · RUC ${PROVEEDOR.ruc}\n${PROVEEDOR.domicilio}`)}${f('Consumidor', `${r.nombre}\n${r.tipo_doc} ${r.documento}\n${r.domicilio}\n${r.telefono} · ${r.correo}`)}${r.apoderado ? f('Padre, madre o representante', `${r.apoderado.nombre}\n${r.apoderado.domicilio}\n${r.apoderado.telefono} · ${r.apoderado.correo}`) : ''}${f(r.bien === 'producto' ? 'Producto' : 'Servicio', r.descripcion)}${r.pedido ? f('Pedido o comprobante', r.pedido) : ''}${f('Monto reclamado', montoHoja(r))}${f('Tipo', r.tipo === 'reclamo' ? 'Reclamo' : 'Queja')}${f('Detalle', r.detalle)}${f('Pedido del consumidor', r.solicitud)}</table><p>Te responderemos en un plazo no mayor a quince (15) días hábiles.</p><p><a href="${WEB}/libro-de-reclamaciones/${h(r.id)}">Ver o imprimir mi hoja</a></p><p style="font-size:12px;color:#4d6870">La formulación del reclamo no impide acudir a otras vías de solución de controversias ni es requisito previo para interponer una denuncia ante el INDECOPI.</p></div></div></body></html>` }
+}
+export async function mandarHoja(r: Reclamo): Promise<string | null> {
+  const para = r.prueba ? process.env.CORREO_PRUEBA : r.correo; if (!process.env.RESEND_API_KEY || !process.env.CORREO_DESDE || !para) return 'Falta conectar el servicio de correo.'
+  const m = armarHoja(r); return mandar(para, (r.prueba ? '[PRUEBA] ' : '') + m.asunto, m.html, `reclamo-${r.id}-${Date.now()}`)
 }

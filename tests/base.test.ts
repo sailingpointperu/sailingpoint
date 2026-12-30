@@ -1,4 +1,5 @@
 // Pruebas contra la base LOCAL (scripts/local-db.sh). Se saltan si no está encendida.
+import { readFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 import { beforeAll, describe, expect, it } from 'vitest'
 const url = 'http://127.0.0.1:54321'
@@ -142,5 +143,32 @@ describe.skipIf(!pub)('base de datos', () => {
     const p = await crear(base([{ id: A.id, cantidad: 1 }])); expect((await anon.rpc('dejar_resena', { p_token: p.data.token, p_estrellas: 5, p_texto: 'x' })).error).toBeTruthy()
     await anon.rpc('simular_pago', { p_token: p.data.token, p_aprobado: true }); expect((await anon.rpc('dejar_resena', { p_token: p.data.token, p_estrellas: 5, p_texto: 'Bien' })).data).toBe(true)
     expect((await anon.rpc('catalogo')).data.resenas).toHaveLength(79)
+  })
+  it('libro de reclamaciones: correlativo, privado, con plazo y respuesta que no se cambia', async () => {
+    const h = (x = {}) => ({ clave: crypto.randomUUID(), nombre: 'Cliente Ficticio', domicilio: 'Av. Prueba 123, Surco', tipo_doc: 'DNI', documento: '12345678', telefono: '999999999', correo: 'cliente@example.com', bien: 'producto', descripcion: 'Polea', monto: '20.50', moneda: 'USD', tipo: 'reclamo', detalle: 'Llegó con una pieza rota.', solicitud: 'Cambio', conforme: true, ...x })
+    const nuevo = (p: any) => anon.rpc('crear_reclamo', { p }), uno = h(), a = await nuevo(uno); expect(a.error).toBeNull(); expect((await nuevo(uno)).data).toBe(a.data)
+    const varias = await Promise.all([1, 2, 3, 4].map(() => nuevo(h()))), ns = (await adm.from('reclamos').select('numero').order('numero')).data!.map(r => r.numero); expect(varias.every(r => !r.error)).toBe(true); expect(ns).toEqual(ns.map((_, k) => k + 1))
+    for (const [x, re] of [[{ documento: '123' }, /documento/], [{ conforme: false }, /conforme/], [{ detalle: 'mal' }, /qué pasó/], [{ monto: '-5' }, /monto/], [{ tipo: 'otro' }, /reclamo o una queja/], [{ apoderado: { nombre: 'Ana' } }, /representante/]] as const) expect((await nuevo(h(x))).error?.message).toMatch(re)
+    for (const c of [anon, cliente]) { const r = await c.from('reclamos').select('*'); expect(r.error || !r.data!.length).toBeTruthy(); expect((await c.rpc('equipo_responder_reclamo', { p_id: a.data, p_acciones: 'x', p_respuesta: 'x', p_fecha: null })).error).toBeTruthy() }
+    const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date()), resp = (r: string, f: string | null) => equipo.rpc('equipo_responder_reclamo', { p_id: a.data, p_acciones: 'Revisado', p_respuesta: r, p_fecha: f }), ver = async () => (await anon.rpc('ver_reclamo', { p_id: a.data })).data
+    expect((await resp('Borrador interno', null)).error).toBeNull(); expect(JSON.stringify(await ver())).not.toMatch(/Borrador|respondido_por|clave/)
+    expect((await resp('Te cambiamos la pieza.', '2020-01-01')).error?.message).toMatch(/fecha/); expect((await resp('Te cambiamos la pieza.', hoy)).error).toBeNull(); expect((await ver()).respuesta).toMatch(/cambiamos/); expect((await resp('Otra respuesta.', hoy)).error?.message).toMatch(/ya fue respondida/)
+    expect((await adm.rpc('sumar_habiles', { p_desde: '2026-12-30', p_dias: 15 })).data).toBe('2027-01-20')
+  })
+  it('emisión automática: apagada no entrega nada; encendida no repite', async () => {
+    const mal = await anon.rpc('tareas_comprobantes', { p_clave: 'x', p_series: {}, p_demo: true }); expect(mal.error).toBeTruthy(); expect((await anon.from('claves_tareas').select('*')).error).toBeTruthy()
+    const k = (await adm.from('claves_tareas').select('clave').single()).data!.clave, toma = async () => (await anon.rpc('tareas_comprobantes', { p_clave: k, p_series: { boleta: 'BBB1', factura: 'FFF1' }, p_demo: true })).data as any[]
+    expect(await toma()).toEqual([]); await adm.from('ajustes').update({ valor: true }).eq('clave', 'emision_automatica')
+    const todo: any[] = []; for (let i = 0; i < 40; i++) { const r = await Promise.all([toma(), toma()]); if (!r.flat().length) break; todo.push(...r.flat()) }
+    expect(todo.length).toBeGreaterThan(0); expect(new Set(todo.map(c => c.id)).size).toBe(todo.length); expect(new Set(todo.map(c => c.serie + c.numero)).size).toBe(todo.length); expect(todo[0].pedido.pedido_items.length).toBeGreaterThan(0)
+    const x = todo[0].id; await anon.rpc('tarea_comprobante', { p_clave: k, p_id: x, p_enlace: 'https://x/a.pdf', p_error: 'SUNAT 2800', p_sunat: 'rechazado' }); await adm.from('comprobantes').update({ proximo: '2020-01-01' }).gt('id', 0)
+    expect((await toma()).map(c => c.id)).not.toContain(x); await adm.from('ajustes').update({ valor: false }).eq('clave', 'emision_automatica'); expect((await adm.rpc('llamar_tareas')).data).toBe('apagado')
+  })
+  it('web a Sheets: pide la clave, no sale nada en prueba y las columnas calzan', async () => {
+    const k = (await equipo.rpc('equipo_clave_sync')).data as string, pide = (c: string, t: string) => anon.rpc('exportar_a_hojas', { p_clave: c, p_tipo: t, p_desde: '2026-01-01' })
+    expect((await pide('mala', 'stock')).error?.message).toMatch(/Clave/); expect((await pide(k, 'pedidos')).error?.message).toMatch(/en prueba/)
+    await adm.from('ajustes').update({ valor: false }).eq('clave', 'modo_prueba'); const p = await pide(k, 'pedidos'), s = await pide(k, 'stock'); await adm.from('ajustes').update({ valor: true }).eq('clave', 'modo_prueba')
+    const js = readFileSync('integraciones/web-a-sheets.gs', 'utf8'), g = new Function(js + ';return { COL_PEDIDOS_, COL_STOCK_, matriz_ }')(); expect(Object.keys(p.data[0]).sort()).toEqual([...g.COL_PEDIDOS_].sort()); expect(Object.keys(s.data[0]).sort()).toEqual([...g.COL_STOCK_].sort()); expect(g.matriz_(['a'], [{ a: '=X' }, { a: null }])).toEqual([['a'], ["'=X"], ['']])
+    expect((await equipo.rpc('reporte_pedidos', { p_desde: '2026-01-01', p_hasta: '2027-12-31' })).data!.length).toBeGreaterThan(0); expect((await cliente.rpc('reporte_pedidos', { p_desde: '2026-01-01', p_hasta: '2027-12-31' })).error).toBeTruthy()
   })
 })

@@ -7,6 +7,7 @@ export async function proxy(req: NextRequest) {
   const clave = process.env.ACCESO_CLAVE
   if (!clave) return process.env.VERCEL ? new NextResponse('Web cerrada: falta configurar el acceso.', { status: 503 }) : renovar(req)
   const url = req.nextUrl
+  if (url.pathname === '/api/tareas/comprobantes') return NextResponse.next() // la base la llama con su propia clave
   if (url.pathname === '/robots.txt') return NextResponse.next()
   if (url.searchParams.get('acceso') === clave) {
     url.searchParams.delete('acceso')
