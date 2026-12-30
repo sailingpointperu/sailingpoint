@@ -9,5 +9,6 @@ for f in supabase/migrations/*.sql; do $P -f "$f"; done
 { echo "select public.importar_catalogo(\$json\$"; cat datos/catalogo.json; echo "\$json\$::jsonb);"; } | $P
 $P -c "select public.agrupar_categorias()"
 $P -f supabase/fichas.sql
+$P -f supabase/barcos.sql
 if [ -n "$1" ]; then { echo "select public.aplicar_stock_tiendada(\$json\$"; cat "$1/lista.json"; echo "\$json\$::jsonb);"; } | $P; fi
 $P -c "notify pgrst, 'reload schema'"

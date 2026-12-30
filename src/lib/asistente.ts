@@ -28,7 +28,7 @@ const ficha = (p: Producto, completa = false) => ({
 const herramienta = (name: string, description: string, properties: Record<string, unknown>, required: string[]): Anthropic.Beta.BetaTool => ({ name, description, input_schema: { type: 'object', properties, required, additionalProperties: false } })
 const TEXTO = { type: 'string' }
 const HERRAMIENTAS = [
-  herramienta('buscar_productos', 'Busca en el catálogo vigente. Entiende errores y sinónimos. Úsala antes de recomendar o afirmar que algo existe.', { consulta: TEXTO, barco: { type: 'string', enum: ['optimist', 'ilca', 'sunfish', 'snipe', 'j24', 'cruceros', 'kite-wing'] }, precio_maximo_usd: { type: 'number' }, solo_disponibles: { type: 'boolean' } }, ['consulta']),
+  herramienta('buscar_productos', 'Busca en el catálogo vigente. Entiende errores y sinónimos. Úsala antes de recomendar o afirmar que algo existe.', { consulta: TEXTO, barco: { type: 'string', enum: ['optimist', 'ilca', 'sunfish', '420', 'snipe', 'lightning', 'j24', 'cruceros', 'windsurf', 'kitesurf', 'wingfoil', 'sup', 'big-surf'] }, precio_maximo_usd: { type: 'number' }, solo_disponibles: { type: 'boolean' } }, ['consulta']),
   herramienta('ver_producto', 'Ficha completa: descripción, tallas o medidas, precio y disponibilidad por opción.', { slug: TEXTO }, ['slug']),
   herramienta('mostrar_productos', 'Muestra al cliente tarjetas con foto, precio y enlace. Úsala con los productos que recomiendes (1 a 4).', { slugs: { type: 'array', items: TEXTO } }, ['slugs']),
   herramienta('calcular_envio', 'Tarifa de envío para un distrito y subtotal en dólares.', { distrito: TEXTO, subtotal_usd: { type: 'number' } }, ['distrito', 'subtotal_usd']),

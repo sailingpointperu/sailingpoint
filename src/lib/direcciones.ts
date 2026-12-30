@@ -8,13 +8,13 @@ export function partir(q: string) {
   const n = calle.match(/^(.*\D.*?)[\s,]+(?:n[°ºro.]*\s*)?(\d{1,5}[a-z]?)$/i); return n ? { calle: n[1].trim(), numero: n[2], resto } : { calle, numero: '', resto }
 }
 export function ordenar(features: any[], q: string, elegido: string, zonas: string[]): Direccion[] {
-  const { numero, resto } = partir(q), zp = new Map(zonas.map(z => [plano(z), z])), vistos = new Set<string>(), l: (Direccion & { p: number })[] = []
+  const { calle: pedida, numero, resto } = partir(q), palabras = plano(pedida).split(' ').filter(w => w.length > 2), zp = new Map(zonas.map(z => [plano(z), z])), vistos = new Set<string>(), l: (Direccion & { p: number })[] = []
   zp.set('lima', 'Cercado de Lima')
   for (const f of features) { const x = f?.properties; if (x?.countrycode !== 'PE') continue
     const calle = x.osm_key === 'highway' ? x.name : x.street, distrito = String(x.city ?? x.district ?? x.county ?? ''); if (!calle || !distrito) continue
     // El número que escribió la persona manda: el mapa solo confirma la calle. Un nombre como «Calle 7» no lleva número repetido.
     const num = numero && !plano(calle).split(' ').includes(numero.toLowerCase()) ? numero : '', texto = [calle, num].filter(Boolean).join(' ') + (resto ? `, ${resto}` : ''), k = plano(`${calle}|${distrito}`); if (vistos.has(k)) continue; vistos.add(k)
-    const zona = zp.get(plano(distrito)) ?? null; l.push({ texto, distrito, zona, p: zona && zona === elegido ? 0 : 1 }) }
+    const zona = zp.get(plano(distrito)) ?? null; l.push({ texto, distrito, zona, p: (zona && zona === elegido ? 0 : zona ? 10 : 20) - palabras.filter(w => plano(calle).split(' ').some(c => c.startsWith(w))).length }) }
   return l.sort((a, b) => a.p - b.p).slice(0, 6).map(({ p, ...d }) => d)
 }
 export async function buscarDirecciones(q: string, elegido: string, otro: string, zonas: string[]): Promise<Direccion[] | null> {

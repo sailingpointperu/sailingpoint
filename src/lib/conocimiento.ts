@@ -4,7 +4,8 @@ export const VELA = `Barcos
 - Optimist: escuela y regata hasta el año en que se cumplen 15. Un tripulante, vela tarquina, con pico. Suele ir bien entre 30 y 50 kg. Al elegir vela importan el peso del niño y su nivel.
 - ILCA (antes Laser): un solo casco para tres aparejos. ILCA 4 (antes 4.7, vela de 4.7 m², aprox. 45 a 65 kg), ILCA 6 (antes Radial, 5.76 m², aprox. 55 a 72 kg), ILCA 7 (antes Standard, 7.06 m², aprox. 75 kg o más). Cambian la vela y el tramo inferior del mástil; botavara, orza, timón y casco son los mismos.
 - Sunfish: vela latina con dos perchas, sin obenques, popular en recreo y regata. Sus piezas de aparejo no son las del ILCA.
-- Snipe y J24: con tripulación. Los herrajes se eligen por carga y diámetro de cabo.
+- 420, Snipe, Lightning, J24, J70 y cruceros: con tripulación. Los herrajes se eligen por carga y diámetro de cabo; en barcos más grandes se usan cabos más gruesos y poleas más grandes. Si no hay una medida confirmada para ese barco, dilo y pásalo al equipo.
+- Windsurf, kitesurf, wingfoil, SUP y Big Surf: tenemos sobre todo chalecos de impacto, licras y neopreno; no tablas, velas ni cometas.
 
 Homologado o no
 - En regatas de clase, casco, mástil, vela, orza y timón deben cumplir la regla de la clase. En ILCA, las piezas principales deben ser de fabricante autorizado. En Optimist, la vela y los palos deben cumplir medición.
