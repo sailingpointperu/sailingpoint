@@ -71,6 +71,16 @@ export async function buscarVariantes(q: string): Promise<Opcion[]> {
   const { db } = await equipo(), ws = plano(q).split(/\s+/).filter(Boolean); if (!ws.length) return []
   return (await todas(db)).filter(v => { const t = plano(`${v.nombre} ${v.codigo}`); return ws.every(w => t.includes(w)) }).sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0)).slice(0, 12).map(({ id, nombre, codigo, precio, oferta, stock, imagen, cotizar }) => ({ id, nombre, codigo, precio: cotizar ? null : oferta ?? precio, stock, imagen }))
 }
+export type Cliente = { id: string; nombre: string; telefono: string | null; correo: string | null; tipo_doc: string | null; documento: string | null; direccion: string | null; clases: string | null }
+/** Busca en el CRM por nombre, celular, correo o documento. */
+export async function buscarClientes(q: string): Promise<Cliente[]> {
+  const { db } = await equipo(), t = q.trim(), d = t.replace(/\D/g, ''), campos = 'id,nombre,telefono,correo,tipo_doc,documento,direccion,clases'
+  let c = db.from('crm_clientes').select(campos).order('ultima_compra', { ascending: false, nullsFirst: false }).order('nombre').limit(12)
+  if (t.includes('@')) c = c.ilike('correo', `%${t.replace(/[%_\\]/g, '\\$&')}%`)
+  else if (d.length >= 4 && /^[\d\s+().-]+$/.test(t)) c = c.or(`telefono.ilike.%${d}%,documento.ilike.%${d}%`)
+  else { const ws = plano(t).replace(/[^a-z0-9ñ ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 6); if (!ws.length) return []; for (const w of ws) c = c.ilike('clave', `%${w}%`) }
+  const { data, error } = await c; if (error) throw new Error(error.message); return data
+}
 export type Linea = { id: string; producto: string; codigo: string; proveedor: string; precio: number | null; stock: number | null; tipo: string; costo: number | null; web: boolean }
 /** Busca en la lista del cotizador. Si el producto está en la web, manda el precio de la web. El costo solo llega a administradores. */
 export async function buscarLista(q: string): Promise<Linea[]> {
