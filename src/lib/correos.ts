@@ -24,6 +24,14 @@ const TITULO = (t: string, recojo: boolean) => ({ recibido: 'Recibimos tu pedido
 export async function mandar(para: string, subject: string, html: string, clave: string): Promise<string | null> {
   try { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json', 'idempotency-key': clave }, body: JSON.stringify({ from: process.env.CORREO_DESDE, to: [para], subject, html }), signal: AbortSignal.timeout(15_000) }); if (r.ok) return null; const x = await r.json().catch(() => null); return String(x?.message ?? `Error ${r.status}`).slice(0, 300) } catch { return 'El servicio de correo no respondió.' }
 }
+/** Aviso interno: va a la casilla del equipo, nunca al cliente. Si falla, la solicitud igual está en el panel. */
+export async function avisarSolicitud(id: number, p: { nombre: string; correo: string; celular: string; detalle: string; cantidad: string; mensaje: string }) {
+  const para = process.env.CORREO_EQUIPO || process.env.CORREO_PRUEBA; if (!process.env.RESEND_API_KEY || !process.env.CORREO_DESDE || !para) return
+  const f = (a: string, b: string) => b ? `<p style="margin:6px 0"><b>${a}:</b> ${h(b)}</p>` : ''
+  const e = await mandar(para, `Piden cotización (N.º ${id})`, `<div style="font-family:Arial,sans-serif;color:#17323a">${f('Cliente', p.nombre)}${f('Correo', p.correo)}${f('Celular', p.celular)}${f('Opción', p.detalle)}${f('Cantidad', p.cantidad)}${f('Mensaje', p.mensaje)}<p><a href="${WEB}/panel/cotizaciones/nueva?solicitud=${id}">Armar la cotización</a></p></div>`, `solicitud-${id}`); if (e) console.error('aviso de solicitud', e)
+}
+/** Correo de una cotización: el texto es el que aprobó el equipo. */
+export const armarCotizacion = (texto: string) => `<!doctype html><html lang="es"><body style="margin:0;background:#edf2f4;font-family:Poppins,Arial,sans-serif;color:#17323a;font-size:15px"><div style="max-width:580px;margin:0 auto;padding:24px 12px"><div style="background:#1f5866;border-radius:14px 14px 0 0;padding:22px;text-align:center"><img src="${WEB}/logo-correo.png" width="70" height="70" alt="Sailing Point" style="border-radius:50%"></div><div style="background:#fff;border-radius:0 0 14px 14px;padding:26px 24px;line-height:1.6;white-space:pre-wrap">${h(texto)}</div></div></body></html>`
 /** Copia de la Hoja de Reclamación. Las hojas de prueba van siempre a la dirección de prueba. */
 export function armarHoja(r: Reclamo) {
   const n = numeroHoja(r), f = (a: string, b: unknown) => `<tr><td style="padding:6px 12px 6px 0;vertical-align:top;color:#4d6870">${a}</td><td style="padding:6px 0;white-space:pre-wrap">${h(b)}</td></tr>`

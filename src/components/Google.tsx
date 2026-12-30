@@ -1,0 +1,2 @@
+/** Se muestra a todos por igual y sin premio a cambio: Google prohíbe pedir solo reseñas buenas o pagarlas. */
+export default function Google({ url }: { url: string }) { return <div className="google"><p><b>¿También nos dejas tu opinión en Google?</b><br />Ayuda a que más navegantes nos encuentren.</p><a className="boton claro" href={url} target="_blank" rel="noreferrer">Opinar en Google</a></div> }

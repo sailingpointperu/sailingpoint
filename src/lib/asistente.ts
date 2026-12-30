@@ -21,8 +21,8 @@ export async function guardarConsulta(sal: Respuesta, c: Contexto, d: { resumen:
 
 const ficha = (p: Producto, completa = false) => ({
   slug: p.slug, nombre: p.nombre, marca: p.marca ?? undefined, barcos: p.barcos, homologado: p.homologado ?? undefined, segunda_mano: p.segunda || undefined, vendido_por_metro: p.porMetro || undefined,
-  precio: p.cotizar ? 'se cotiza por WhatsApp' : usd(tarjeta(p).desde ?? 0), disponible: p.variantes.some(v => v.hay),
-  ...(completa ? { descripcion: p.descripcion.slice(0, 2500), opciones: p.variantes.slice(0, 60).map(v => ({ opcion: detalleVariante(p, v.opciones) || 'única', precio: v.precio === null ? 'cotizar' : usd(precioDe(v)!), disponible: v.hay })) } : {}),
+  precio: p.cotizar ? 'se cotiza: el cliente deja su correo en la ficha del producto o escribe por WhatsApp' : usd(tarjeta(p).desde ?? 0), disponible: p.variantes.some(v => v.hay),
+  ...(completa ? { descripcion: p.descripcion.slice(0, 2500), caracteristicas: p.caracteristicas, opciones: p.variantes.slice(0, 60).map(v => ({ opcion: detalleVariante(p, v.opciones) || 'única', precio: v.precio === null ? 'cotizar' : usd(precioDe(v)!), disponible: v.hay })) } : {}),
 })
 
 const herramienta = (name: string, description: string, properties: Record<string, unknown>, required: string[]): Anthropic.Beta.BetaTool => ({ name, description, input_schema: { type: 'object', properties, required, additionalProperties: false } })

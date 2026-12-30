@@ -2,12 +2,13 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { crearPedido, verCupon } from '@/lib/acciones'
+import { crearPedido, verCupon, type MisDatos } from '@/lib/acciones'
 import { guardarLocal, leerLocal, useCarrito, vaciar } from '@/lib/carrito'
 import { articulo, medir } from '@/lib/medir'
 import { costoEnvio, foto, LIMITE_BOLETA, rucValido, soles, TOPE_YAPE, usd } from '@/lib/reglas'
 import type { Zona } from '@/lib/tipos'
 import Direccion from './Direccion'
+import Traer from './Traer'
 
 const inicial = { nombre: '', correo: '', celular: '', entrega: 'recojo', distrito: '', otro: '', direccion: '', referencia: '', comprobante: 'boleta', documento: 'DNI', numero: '', ruc: '', razon: '', fiscal: '', conDocumento: false, medio: 'tarjeta', recordar: true, publicidad: false }
 type D = typeof inicial
@@ -28,6 +29,10 @@ export default function Pagar({ zonas, tc, prueba }: { zonas: Zona[]; tc: number
   const porTarifa = useMemo(() => [...zonas].sort((a, b) => a.distrito.localeCompare(b.distrito, 'es')), [zonas])
   if (!items.length && !enviando) return <div className="vacio"><p>Tu carrito está vacío.</p><Link className="boton" href="/productos">Ver productos</Link></div>
 
+  /** Lo guardado llena lo que falta; si la persona acaba de confirmar su correo, manda lo guardado. */
+  const traer = (m: MisDatos, manda: boolean) => setD(x => {
+    const en = zonas.find(z => z.distrito === m.distrito), n: Partial<D> = { nombre: m.nombre, correo: m.correo, celular: m.celular, distrito: m.distrito ? en ? m.distrito : 'otro' : '', otro: en ? '' : m.distrito || m.ciudad, direccion: m.direccion, referencia: m.referencia, ruc: m.ruc, razon: m.razon, fiscal: m.fiscal, ...(m.documento ? { numero: m.documento, documento: ['DNI', 'CE', 'Pasaporte'].includes(m.tipo) ? m.tipo : 'DNI' } : {}), ...(manda ? { entrega: m.entrega === 'envio' ? 'envio' : 'recojo', comprobante: m.comprobante === 'factura' ? 'factura' : 'boleta', ...(MEDIOS.some(k => k[0] === m.medio) ? { medio: m.medio } : {}) } : {}) }
+    return { ...x, ...Object.fromEntries(Object.entries(n).filter(([k, v]) => v && (manda || !x[k as keyof D]))) } })
   const validar = () => {
     const e: Record<string, string> = {}
     if (d.nombre.trim().length < 2) e.nombre = 'Escribe tu nombre y apellido.'
@@ -58,8 +63,8 @@ export default function Pagar({ zonas, tc, prueba }: { zonas: Zona[]; tc: number
   return (
     <form ref={form} className="dos-columnas pagar" onSubmit={enviar} noValidate>
       <div>
-        <section><h2>1. Tus datos</h2>{campo('nombre', 'Nombre y apellido', { autoComplete: 'name' })}<div className="par">{campo('celular', 'Celular', { type: 'tel', autoComplete: 'tel', inputMode: 'tel' })}{campo('correo', 'Correo', { type: 'email', autoComplete: 'email' })}</div>
-          <label className="check novedades"><input type="checkbox" checked={d.publicidad} onChange={e => pon('publicidad', e.target.checked)} /><span><b>Sí, quiero ofertas y novedades por correo</b><small>Puedes darte de baja cuando quieras.</small></span></label></section>
+        <section><h2>1. Tus datos</h2><Traer correo={d.correo} alTraer={traer} />{campo('nombre', 'Nombre y apellido', { autoComplete: 'name' })}<div className="par">{campo('celular', 'Celular', { type: 'tel', autoComplete: 'tel', inputMode: 'tel' })}{campo('correo', 'Correo', { type: 'email', autoComplete: 'email' })}</div>
+          <label className="check quiero"><input type="checkbox" checked={d.publicidad} onChange={e => pon('publicidad', e.target.checked)} /><span><b>Sí, quiero ofertas y novedades por correo</b><small>Puedes darte de baja cuando quieras.</small></span></label></section>
         <section><h2>2. Entrega</h2><div className="radios">{radio('entrega', 'recojo', 'Recojo gratis', 'En Surco, entre Av. Primavera y Panamericana')}{radio('entrega', 'envio', 'Envío a domicilio', 'Desde US$ 4.50, 1 a 4 días hábiles')}</div>
           {d.entrega === 'envio' && <><label className="campo"><span>Distrito</span><select name="distrito" value={d.distrito} onChange={e => { pon('distrito', e.target.value); setCambio('') }} aria-invalid={!!err.distrito}><option value="">Elige</option>{porTarifa.map(z => <option key={z.distrito}>{z.distrito}</option>)}<option value="otro">Otro distrito o provincia</option></select>{err.distrito && <em className="error">{err.distrito}</em>}{cambio && <small className="duda" role="status">{cambio}</small>}</label>
             {d.distrito === 'otro' && <>{campo('otro', 'Ciudad o distrito')}<p className="nota">Todavía no pagas. Calculamos tu envío, te avisamos por WhatsApp y recibes un enlace para pagar todo junto.</p></>}<Direccion valor={d.direccion} distrito={d.distrito} otro={d.otro} error={err.direccion} alCambiar={v => pon('direccion', v)} alElegir={x => { pon('direccion', x.texto); const z = x.zona ?? (d.distrito && d.distrito !== 'otro' ? 'otro' : null); if (z && z !== d.distrito) { pon('distrito', z); if (z === 'otro') pon('otro', x.distrito); setCambio(`Esa dirección está en ${x.distrito}: actualizamos el distrito y el envío.`) } else { if (d.distrito === 'otro') pon('otro', x.distrito); setCambio('') } }} />{campo('referencia', 'Referencia (opcional)')}

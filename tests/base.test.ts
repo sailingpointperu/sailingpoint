@@ -183,6 +183,31 @@ describe.skipIf(!pub)('base de datos', () => {
       await anon.rpc('tarea_correo', { p_clave: k, p_id: pend.id, p_para: 'p@p.test', p_error: null }); await anon.rpc('tarea_correo', { p_clave: k, p_id: pend.id, p_para: 'p@p.test', p_error: 'tarde' }); expect((await adm.from('correos').select('estado,enviado_a').eq('id', pend.id).single()).data).toEqual({ estado: 'enviado', enviado_a: 'p@p.test' })
     } finally { await pon(false) }
   })
+  it('pide cotización: valida, queda privada y se cierra al enviar', async () => {
+    const { data: pr } = await adm.from('productos').select('id,visible').eq('cotizar', true).eq('visible', true).limit(1).single(), p = { nombre: 'Ana Prueba', correo: 'ANA@example.com', celular: '', producto: pr!.id, detalle: 'Rojo', cantidad: '2', mensaje: 'x'.repeat(3000) }
+    for (const x of [{ ...p, correo: 'nada' }, { ...p, nombre: '' }, { ...p, producto: 'NO' }]) expect((await anon.rpc('pedir_cotizacion', { p: x })).error?.code).toBe('P0001')
+    const r = await anon.rpc('pedir_cotizacion', { p }); expect(r.error).toBeNull()
+    for (const c of [anon, cliente]) { const l = await c.from('solicitudes').select('*'); expect(l.error || l.data!.length === 0).toBeTruthy(); expect((await c.from('solicitudes').update({ estado: 'descartada' }).eq('id', r.data).select()).data ?? []).toEqual([]) }
+    const s = (await equipo.from('solicitudes').select('*').eq('id', r.data).single()).data; expect(s).toMatchObject({ correo: 'ana@example.com', cantidad: 2, estado: 'nueva' }); expect(s.mensaje).toHaveLength(1000)
+    const n = await equipo.rpc('equipo_cotizar', { p: { cliente: 'Ana Prueba', correo: 'ana@example.com', items: [{ producto: 'Bote', cantidad: 2, precio: 100, desc: 0, entrega: 'A pedido' }] } }); expect(n.error).toBeNull()
+    expect((await equipo.from('solicitudes').update({ estado: 'cotizada', cotizacion: n.data }).eq('id', r.data)).error).toBeNull()
+    expect((await equipo.rpc('equipo_cotizacion_estado', { p_numero: n.data, p_estado: 'Enviada' })).error).toBeNull(); expect((await adm.from('solicitudes').select('estado').eq('id', r.data).single()).data!.estado).toBe('respondida')
+  })
+  it('mis datos: solo los del correo verificado, y nada si el CRM tiene ese correo repetido', async () => {
+    expect((await anon.rpc('mis_datos')).error).toBeTruthy()
+    const c2 = createClient(url, pub, op); await adm.auth.admin.createUser({ email: 'crm@example.com', password: 'clave-de-prueba-1', email_confirm: true }); await c2.auth.signInWithPassword({ email: 'crm@example.com', password: 'clave-de-prueba-1' })
+    expect((await adm.from('crm_clientes').upsert([{ id: 'T1', nombre: 'Del CRM', telefono: '51999', correo: 'CRM@example.com', direccion: 'Calle Uno 1', tipo_doc: 'DNI', documento: '12345678' }, { id: 'T2', nombre: 'Otra Persona', correo: 'otra@example.com', direccion: 'Secreta 2' }])).error).toBeNull()
+    expect((await c2.rpc('mis_datos')).data).toMatchObject({ correo: 'crm@example.com', nombre: 'Del CRM', direccion: 'Calle Uno 1', documento: '12345678' })
+    expect((await crear(base([{ id: A.id, cantidad: 1 }], { correo: 'crm@example.com', nombre: 'Del Pedido', entrega: { ...enLima, referencia: 'Puerta azul' } }))).error).toBeNull()
+    expect((await c2.rpc('mis_datos')).data).toMatchObject({ nombre: 'Del Pedido', distrito: 'Barranco', direccion: 'Av. Prueba 123', referencia: 'Puerta azul', entrega: 'envio' })
+    await adm.from('pedidos').update({ correo: 'x@example.com' }).eq('correo', 'crm@example.com'); await adm.from('crm_clientes').update({ correo_tiendada: 'crm@example.com' }).eq('id', 'T2'); expect((await c2.rpc('mis_datos')).data).toMatchObject({ nombre: '', direccion: '' })
+  })
+  it('ficha extra: solo el equipo, y limpia lo vacío', async () => {
+    const a = { p_id: A.producto_id, p: { caracteristicas: [{ nombre: ' Material ', valor: 'Lona' }, { nombre: '', valor: 'x' }], guia_tallas: [], video: 'qovoDxOPk2Q' } }
+    for (const c of [anon, cliente]) expect((await c.rpc('equipo_ficha_extra', a)).error).toBeTruthy()
+    expect((await equipo.rpc('equipo_ficha_extra', a)).error).toBeNull(); expect((await equipo.rpc('equipo_ficha_extra', { ...a, p: { video: 'javascript:1' } })).error?.code).toBe('P0001')
+    const q = (await anon.rpc('catalogo')).data.productos.find((x: any) => x.id === A.producto_id); expect(q.caracteristicas).toEqual([{ nombre: 'Material', valor: 'Lona' }]); expect(q.video).toBe('qovoDxOPk2Q')
+  })
   it('guarda cuándo se aceptó la publicidad', async () => {
     const r = await adm.from('clientes').select('id').limit(1).single(), pon = async (v: boolean) => (await adm.from('clientes').update({ acepta_publicidad: v }).eq('id', r.data!.id).select('publicidad_en').single()).data!.publicidad_en
     await pon(false); expect(await pon(true)).toBeTruthy(); expect(await pon(false)).toBeNull()

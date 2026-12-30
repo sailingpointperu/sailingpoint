@@ -1,7 +1,7 @@
 'use server'
 import { headers } from 'next/headers'
 import { after } from 'next/server'
-import { mandarHoja } from './correos'
+import { avisarSolicitud, mandarHoja } from './correos'
 import { publico, sesion } from './db'
 import type { Reclamo } from './reclamos'
 import type { Pedido } from './tipos'
@@ -11,7 +11,7 @@ const falla = (e: { message: string; code?: string }): { ok: false; error: strin
 
 const MUCHO = { ok: false as const, error: 'Hiciste muchos intentos hoy. Escríbenos por WhatsApp y te ayudamos.' }
 /** Límite diario por visitante. Si el control falla, no frena la compra: la base mantiene su tope general. */
-async function permiso(que: 'pedido' | 'cupon' | 'aviso' | 'codigo' | 'resena' | 'reclamo') { const { data } = await publico().rpc('permiso', { p_que: que, p_visitante: (await headers()).get('x-real-ip') ?? 'local' }); return data !== false }
+async function permiso(que: 'pedido' | 'cupon' | 'aviso' | 'codigo' | 'resena' | 'reclamo' | 'cotizar') { const { data } = await publico().rpc('permiso', { p_que: que, p_visitante: (await headers()).get('x-real-ip') ?? 'local' }); return data !== false }
 
 export async function crearPedido(p: Record<string, unknown>): Promise<R<{ token: string }>> {
   if (!await permiso('pedido')) return MUCHO
@@ -38,6 +38,15 @@ export async function pedirAviso(producto: string, correo: string): Promise<R<nu
   if (!await permiso('aviso')) return MUCHO
   const { error } = await publico().rpc('pedir_aviso', { p_producto: producto, p_correo: correo }); return error ? falla(error) : { ok: true, dato: null }
 }
+/** Queda en el panel; si el correo está conectado, además avisa al equipo. */
+export async function pedirCotizacion(p: { nombre: string; correo: string; celular: string; producto: string; detalle: string; cantidad: string; mensaje: string }): Promise<R<null>> {
+  if (!await permiso('cotizar')) return MUCHO
+  const { data, error } = await publico().rpc('pedir_cotizacion', { p }); if (error) return falla(error)
+  after(() => avisarSolicitud(Number(data), p)); return { ok: true, dato: null }
+}
+export type MisDatos = Record<'correo' | 'entrega' | 'medio' | 'comprobante' | 'nombre' | 'celular' | 'distrito' | 'direccion' | 'referencia' | 'ciudad' | 'documento' | 'tipo' | 'ruc' | 'razon' | 'fiscal', string>
+/** Datos guardados de quien ya confirmó su correo con un código. Nadie más los recibe. */
+export async function misDatos(): Promise<MisDatos | null> { const { data } = await (await sesion()).rpc('mis_datos'); return data ?? null }
 export async function verPedidos(tokens: string[]): Promise<Pedido[]> {
   const db = publico(); const r = await Promise.all(tokens.slice(0, 10).map(t => db.rpc('ver_pedido', { p_token: t }))); return r.map(x => x.data).filter(Boolean)
 }
