@@ -7,7 +7,8 @@ export async function proxy(req: NextRequest) {
   const clave = process.env.ACCESO_CLAVE
   if (!clave) return process.env.VERCEL ? new NextResponse('Web cerrada: falta configurar el acceso.', { status: 503 }) : renovar(req)
   const url = req.nextUrl
-  if (url.pathname === '/api/tareas/comprobantes') return NextResponse.next() // la base la llama con su propia clave
+  if (/^\/api\/tareas\/(comprobantes|correos)$/.test(url.pathname)) return NextResponse.next() // la base las llama con su propia clave
+  if (/^\/media\/[\w-]+\.webp$/.test(url.pathname)) return NextResponse.next() // fotos de producto dentro de los correos
   if (url.pathname === '/robots.txt') return NextResponse.next()
   if (url.searchParams.get('acceso') === clave) {
     url.searchParams.delete('acceso')
@@ -29,4 +30,4 @@ async function renovar(req: NextRequest) {
   await db.auth.getUser()
   return r
 }
-export const config = { matcher: ['/((?!_next/static|_next/image|logo.webp|icon.png).*)'] }
+export const config = { matcher: ['/((?!_next/static|_next/image|logo.webp|logo-correo.png|icon.png).*)'] }

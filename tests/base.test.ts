@@ -157,7 +157,7 @@ describe.skipIf(!pub)('base de datos', () => {
   })
   it('emisión automática: apagada no entrega nada; encendida no repite', async () => {
     const mal = await anon.rpc('tareas_comprobantes', { p_clave: 'x', p_series: {}, p_demo: true }); expect(mal.error).toBeTruthy(); expect((await anon.from('claves_tareas').select('*')).error).toBeTruthy()
-    const k = (await adm.from('claves_tareas').select('clave').single()).data!.clave, toma = async () => (await anon.rpc('tareas_comprobantes', { p_clave: k, p_series: { boleta: 'BBB1', factura: 'FFF1' }, p_demo: true })).data as any[]
+    const k = (await adm.from('claves_tareas').select('clave').eq('nombre', 'comprobantes').single()).data!.clave, toma = async () => (await anon.rpc('tareas_comprobantes', { p_clave: k, p_series: { boleta: 'BBB1', factura: 'FFF1' }, p_demo: true })).data as any[]
     expect(await toma()).toEqual([]); await adm.from('ajustes').update({ valor: true }).eq('clave', 'emision_automatica')
     const todo: any[] = []; for (let i = 0; i < 40; i++) { const r = await Promise.all([toma(), toma()]); if (!r.flat().length) break; todo.push(...r.flat()) }
     expect(todo.length).toBeGreaterThan(0); expect(new Set(todo.map(c => c.id)).size).toBe(todo.length); expect(new Set(todo.map(c => c.serie + c.numero)).size).toBe(todo.length); expect(todo[0].pedido.pedido_items.length).toBeGreaterThan(0)
@@ -170,5 +170,21 @@ describe.skipIf(!pub)('base de datos', () => {
     await adm.from('ajustes').update({ valor: false }).eq('clave', 'modo_prueba'); const p = await pide(k, 'pedidos'), s = await pide(k, 'stock'); await adm.from('ajustes').update({ valor: true }).eq('clave', 'modo_prueba')
     const js = readFileSync('integraciones/web-a-sheets.gs', 'utf8'), g = new Function(js + ';return { COL_PEDIDOS_, COL_STOCK_, matriz_ }')(); expect(Object.keys(p.data[0]).sort()).toEqual([...g.COL_PEDIDOS_].sort()); expect(Object.keys(s.data[0]).sort()).toEqual([...g.COL_STOCK_].sort()); expect(g.matriz_(['a'], [{ a: '=X' }, { a: null }])).toEqual([['a'], ["'=X"], ['']])
     expect((await equipo.rpc('reporte_pedidos', { p_desde: '2026-01-01', p_hasta: '2027-12-31' })).data!.length).toBeGreaterThan(0); expect((await cliente.rpc('reporte_pedidos', { p_desde: '2026-01-01', p_hasta: '2027-12-31' })).error).toBeTruthy()
+  })
+  it('correos automáticos: apagados, con clave, sin repetir ni mandar avisos viejos', async () => {
+    const k = (await adm.from('claves_tareas').select('clave').eq('nombre', 'correos').single()).data!.clave, pide = (c = k) => anon.rpc('tareas_correos', { p_clave: c }), pon = (v: boolean) => adm.from('ajustes').update({ valor: v }).eq('clave', 'correos_automaticos')
+    for (const c of [anon, cliente]) { const r = await c.from('claves_tareas').select('*'); expect(r.error || !r.data!.length).toBeTruthy() }
+    expect((await pide('x')).error?.code).toBe('42501'); expect((await pide()).data).toEqual([])
+    await adm.from('correos').update({ creado: '2026-01-01' }).gt('id', 0); const { data: l } = await adm.from('correos').select('id,pedido_id,pedidos!inner(estado)').eq('tipo', 'recibido').limit(200), pend = l!.find((x: any) => x.pedidos.estado === 'pendiente')!, pag = l!.find((x: any) => x.pedidos.estado !== 'pendiente')!
+    await adm.from('correos').update({ creado: new Date(Date.now() - 6e5).toISOString() }).in('id', [pend.id, pag.id]); await pon(true)
+    try {
+      const a = await pide(); expect(a.error).toBeNull(); expect(a.data.map((x: any) => x.id)).toEqual([pend.id]); expect(a.data[0]).toMatchObject({ tipo: 'recibido', prueba: true }); expect(a.data[0].pedido.pedido_items.length).toBeGreaterThan(0)
+      expect((await pide()).data).toEqual([]); expect((await adm.from('correos').select('estado').eq('id', pag.id).single()).data!.estado).toBe('omitido')
+      await anon.rpc('tarea_correo', { p_clave: k, p_id: pend.id, p_para: 'p@p.test', p_error: null }); await anon.rpc('tarea_correo', { p_clave: k, p_id: pend.id, p_para: 'p@p.test', p_error: 'tarde' }); expect((await adm.from('correos').select('estado,enviado_a').eq('id', pend.id).single()).data).toEqual({ estado: 'enviado', enviado_a: 'p@p.test' })
+    } finally { await pon(false) }
+  })
+  it('guarda cuándo se aceptó la publicidad', async () => {
+    const r = await adm.from('clientes').select('id').limit(1).single(), pon = async (v: boolean) => (await adm.from('clientes').update({ acepta_publicidad: v }).eq('id', r.data!.id).select('publicidad_en').single()).data!.publicidad_en
+    await pon(false); expect(await pon(true)).toBeTruthy(); expect(await pon(false)).toBeNull()
   })
 })
