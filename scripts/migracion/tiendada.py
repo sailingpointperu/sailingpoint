@@ -24,7 +24,7 @@ def dia(v):
 def guarda(t, l): (sal / f"{t}.json").write_text(json.dumps(l, ensure_ascii=False)); print(t, len(l))
 
 # pedidos: los datos del pedido vienen solo en su primera línea
-EST = {"DELIVERED": "Entregado", "CANCELLED": "Cancelado", "CONFIRMED": "Confirmado", "PAID": "Pagado"}
+EST = {"DELIVERED": "Entregado", "CANCELLED": "Cancelado", "CONFIRMED": "Aceptado", "PAID": "Pagado"}
 MED = {"CARD": "Tarjeta", "CONTINUE_TO_CHAT": "Continuar por chat", "OTHERS": "Otros"}; ENV = {"PICK_UP": "Recojo en tienda", "SHIPPING": "Envío"}
 por = collections.OrderedDict()
 for x in hoja("pedidos.xlsx", "Pedidos"): por.setdefault(x["order_id"], []).append(x)
