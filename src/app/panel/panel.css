@@ -21,3 +21,4 @@
 .cot .linea>span>input{width:100%}
 @media(max-width:760px){.kpis{grid-template-columns:1fr 1fr}.kpi{padding:12px}.kpi>b{font-size:1.15rem}.caja td.multi,.dos td{font-size:.86rem}}
 .lado nav svg{flex:none;color:#7b8794}.lado nav [aria-current] svg{color:inherit}
+.aviso-panel{position:fixed;right:20px;bottom:20px;z-index:60}.aviso-panel span{display:block;padding:12px 18px;border-radius:8px;background:#0e5a34;color:#fff;font-weight:600;box-shadow:0 6px 20px #0003}

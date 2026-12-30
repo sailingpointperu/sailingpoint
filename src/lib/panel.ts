@@ -16,16 +16,16 @@ export async function filas<T>(pedir: (a: number, b: number) => PromiseLike<{ da
   const out: T[] = []
   for (let a = 0; ; a += 1000) { const { data, error } = await pedir(a, a + 999); if (error) throw new Error(error.message); const l = data as T[]; out.push(...l); if (l.length < 1000) return out }
 }
-export type Fila = { id: string; producto_id: string; nombre: string; codigo: string; precio: number | null; oferta: number | null; stock: number; aviso: number; imagen: string | null; visible: boolean; cotizar: boolean; categoria: string | null; kit: boolean }
+export type Fila = { id: string; producto_id: string; nombre: string; codigo: string; precio: number | null; oferta: number | null; stock: number; aviso: number; imagen: string | null; visible: boolean; cotizar: boolean; categoria: string | null; kit: boolean; por_cantidad: { desde: number; precio: number }[] }
 export async function todas(db: SupabaseClient): Promise<Fila[]> {
   const [vs, disp, kits] = await Promise.all([
-    filas<any>((a, b) => db.from('variantes').select('id,producto_id,opciones,precio,oferta,imagen,orden,productos!variantes_producto_id_fkey!inner(nombre,opciones,visible,cotizar,categoria,imagenes),inventario(codigo,stock,aviso_minimo)').eq('visible', true).order('producto_id').order('orden').order('id').range(a, b)),
+    filas<any>((a, b) => db.from('variantes').select('id,producto_id,opciones,precio,oferta,imagen,orden,productos!variantes_producto_id_fkey!inner(nombre,opciones,visible,cotizar,categoria,imagenes,por_cantidad),inventario(codigo,stock,aviso_minimo)').eq('visible', true).order('producto_id').order('orden').order('id').range(a, b)),
     filas<any>((a, b) => db.from('disponible').select('variante_id,unidades').order('variante_id').range(a, b)),
     filas<any>((a, b) => db.from('kits').select('producto_id').order('producto_id').range(a, b)),
   ])
   const u = new Map(disp.map(d => [d.variante_id, d.unidades])), k = new Set(kits.map(x => x.producto_id))
   return vs.map(v => { const p = v.productos, d = p.opciones.map((o: any) => o.valores.find((x: any) => x.id === v.opciones[o.id])?.nombre).filter(Boolean).join(' · ')
-    return { id: v.id, producto_id: v.producto_id, nombre: p.nombre + (d ? ` · ${d}` : ''), codigo: v.inventario?.codigo ?? '', precio: v.precio, oferta: v.oferta, stock: u.get(v.id) ?? 0, aviso: v.inventario?.aviso_minimo ?? 0, imagen: v.imagen ?? p.imagenes[0] ?? null, visible: p.visible, cotizar: p.cotizar, categoria: p.categoria, kit: k.has(v.producto_id) } })
+    return { id: v.id, producto_id: v.producto_id, nombre: p.nombre + (d ? ` · ${d}` : ''), codigo: v.inventario?.codigo ?? '', precio: v.precio, oferta: v.oferta, stock: u.get(v.id) ?? 0, aviso: v.inventario?.aviso_minimo ?? 0, imagen: v.imagen ?? p.imagenes[0] ?? null, visible: p.visible, cotizar: p.cotizar, categoria: p.categoria, kit: k.has(v.producto_id), por_cantidad: p.por_cantidad } })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
 }
 export const ESTADO_ORDEN = ['Interesado', 'Armando grupo', 'Grupo consolidado', 'Producción retrasada', 'Importación confirmada', 'Retraso logístico', 'En almacén', 'Entregado', 'CANCELADO']

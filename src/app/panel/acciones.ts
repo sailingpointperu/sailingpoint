@@ -34,7 +34,7 @@ export async function activar(correo: string, codigo: string, clave: string): Pr
 }
 export async function salirPanel() { const db = await sesion(); await db.auth.signOut({ scope: 'local' }); redirect('/panel/entrar') }
 
-const FUNCIONES = ['equipo_estado', 'equipo_separar', 'equipo_envio', 'equipo_stock', 'equipo_crear_pedido', 'equipo_guardar_producto', 'equipo_masivo', 'equipo_invitar', 'equipo_orden', 'equipo_crm', 'equipo_cotizar', 'equipo_cotizacion_estado', 'equipo_cotizacion_ordenes', 'equipo_clave_sync', 'equipo_responder_reclamo', 'equipo_ficha_extra'] as const
+const FUNCIONES = ['equipo_estado', 'equipo_separar', 'equipo_envio', 'equipo_stock', 'equipo_crear_pedido', 'equipo_masivo', 'equipo_invitar', 'equipo_orden', 'equipo_crm', 'equipo_cotizar', 'equipo_cotizacion_estado', 'equipo_cotizacion_ordenes', 'equipo_clave_sync', 'equipo_responder_reclamo', 'equipo_guardar_ficha'] as const
 export async function llamar(fn: (typeof FUNCIONES)[number], args: Record<string, unknown>): Promise<R> {
   const { db } = await equipo(); if (!FUNCIONES.includes(fn)) return { ok: false, error: 'Acción no válida.' }
   const { data, error } = await db.rpc(fn, args); if (!error) refrescar(); return res(error, data)
@@ -66,10 +66,10 @@ export async function subirFoto(f: FormData): Promise<R> {
   const nombre = randomUUID() + '.webp', { error } = await db.storage.from('fotos').upload(nombre, webp, { contentType: 'image/webp', cacheControl: '31536000' })
   return error ? { ok: false, error: 'No se pudo subir la foto.' } : { ok: true, dato: db.storage.from('fotos').getPublicUrl(nombre).data.publicUrl }
 }
-export type Opcion = { id: string; nombre: string; codigo: string; precio: number | null; stock: number; imagen: string | null }
+export type Opcion = { id: string; nombre: string; codigo: string; precio: number | null; stock: number; imagen: string | null; porCantidad: { desde: number; precio: number }[] }
 export async function buscarVariantes(q: string): Promise<Opcion[]> {
   const { db } = await equipo(), ws = plano(q).split(/\s+/).filter(Boolean); if (!ws.length) return []
-  return (await todas(db)).filter(v => { const t = plano(`${v.nombre} ${v.codigo}`); return ws.every(w => t.includes(w)) }).sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0)).slice(0, 12).map(({ id, nombre, codigo, precio, oferta, stock, imagen, cotizar }) => ({ id, nombre, codigo, precio: cotizar ? null : oferta ?? precio, stock, imagen }))
+  return (await todas(db)).filter(v => { const t = plano(`${v.nombre} ${v.codigo}`); return ws.every(w => t.includes(w)) }).sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0)).slice(0, 12).map(({ id, nombre, codigo, precio, oferta, stock, imagen, cotizar, por_cantidad }) => ({ id, nombre, codigo, precio: cotizar ? null : oferta ?? precio, stock, imagen, porCantidad: por_cantidad }))
 }
 export type Cliente = { id: string; nombre: string; telefono: string | null; correo: string | null; tipo_doc: string | null; documento: string | null; direccion: string | null; clases: string | null }
 /** Busca en el CRM por nombre, celular, correo o documento. */

@@ -1,9 +1,11 @@
+/** Precio por unidad al llevar «desde» o más de la misma opción. */
+export type Tramo = { desde: number; precio: number }
 export type Variante = { id: string; opciones: Record<string, string>; imagen: string | null; precio: number | null; oferta: number | null; hay: boolean; pocas: boolean }
 export type Opcion = { id: string; nombre: string; tipo: 'color' | 'text'; valores: { id: string; nombre: string; color: string | null }[] }
 export type Producto = {
   id: string; slug: string; nombre: string; descripcion: string; categoria: string; subcategoria: string | null; barcos: string[]; marca: string | null
   segunda: boolean; homologado: boolean | null; cotizar: boolean; porMetro: boolean; destacado: number | null; orden: number; creado: string
-  imagenes: string[]; opciones: Opcion[]; variantes: Variante[]; caracteristicas: { nombre: string; valor: string }[]; tallas: string[]; video: string | null
+  imagenes: string[]; opciones: Opcion[]; variantes: Variante[]; caracteristicas: { nombre: string; valor: string }[]; tallas: string[]; video: string | null; porCantidad?: Tramo[]
 }
 /** Lo justo para mostrar una tarjeta y filtrar; evita mandar 349 fichas completas al navegador. */
 export type Tarjeta = Pick<Producto, 'id' | 'slug' | 'nombre' | 'marca' | 'barcos' | 'subcategoria' | 'homologado' | 'segunda' | 'cotizar' | 'porMetro' | 'creado'> & {
@@ -17,7 +19,7 @@ export type Catalogo = {
   categorias: Categoria[]; barcos: { slug: string; nombre: string; imagen: string | null }[]; productos: Producto[]; resenas: Resena[]; banners: Banner[]; zonas: Zona[]
   sinonimos: Record<string, string>; ajustes: { modo_prueba: boolean; tipo_cambio: { venta: number; fecha: string }; whatsapp: string; yape: string; instagram: string; google_resenas?: string }
 }
-export type Item = { id: string; slug: string; nombre: string; detalle: string; imagen: string | null; precio: number; cantidad: number; porMetro: boolean }
+export type Item = { id: string; slug: string; nombre: string; detalle: string; imagen: string | null; precio: number; cantidad: number; porMetro: boolean; porCantidad?: Tramo[] }
 export type Pedido = {
   numero: number; token: string; estado: 'pendiente' | 'pagado' | 'en_ruta' | 'entregado' | 'cancelado'; creado: string; nombre: string; correo: string
   entrega: { tipo: 'recojo' | 'envio'; distrito?: string; direccion?: string; referencia?: string }; comprobante: { tipo: 'boleta' | 'factura'; numero?: string; razon?: string; direccion?: string }

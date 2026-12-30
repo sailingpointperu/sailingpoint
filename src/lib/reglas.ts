@@ -1,4 +1,4 @@
-import type { Producto, Tarjeta, Zona } from './tipos'
+import type { Producto, Tarjeta, Zona, Tramo } from './tipos'
 
 export const usd = (n: number) => 'US$ ' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 /** Mensaje cuando no alcanza el stock. `maximo` llega vacío si quedan más de 5: no mostramos el número exacto. */
@@ -21,6 +21,9 @@ export function rucValido(ruc: string) {
   const suma = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2].reduce((s, f, i) => s + f * Number(ruc[i]), 0)
   return (11 - (suma % 11)) % 10 === Number(ruc[10])
 }
+/** Igual que precio_por() en la base: nunca sube el precio vigente. */
+export const precioPor = (base: number, tramos: Tramo[] | undefined, n: number) => Math.min(base, ...(tramos ?? []).filter(t => t.desde <= n).map(t => Number(t.precio)))
+export const unidad = (i: { precio: number; cantidad: number; porCantidad?: Tramo[] }) => precioPor(i.precio, i.porCantidad, i.cantidad)
 export const precioDe = (v: { precio: number | null; oferta: number | null }) => v.oferta ?? v.precio
 
 export function tarjeta(p: Producto): Tarjeta {

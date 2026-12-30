@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { crearPedido, verCupon, type MisDatos } from '@/lib/acciones'
 import { guardarLocal, leerLocal, useCarrito, vaciar } from '@/lib/carrito'
 import { articulo, medir } from '@/lib/medir'
-import { costoEnvio, foto, LIMITE_BOLETA, rucValido, soles, TOPE_YAPE, usd } from '@/lib/reglas'
+import { costoEnvio, foto, LIMITE_BOLETA, rucValido, soles, TOPE_YAPE, unidad, usd } from '@/lib/reglas'
 import type { Zona } from '@/lib/tipos'
 import Direccion from './Direccion'
 import Traer from './Traer'
@@ -17,10 +17,10 @@ export default function Pagar({ zonas, tc, prueba }: { zonas: Zona[]; tc: number
   const items = useCarrito(), router = useRouter(), form = useRef<HTMLFormElement>(null), clave = useRef('')
   const [d, setD] = useState<D>(inicial), [err, setErr] = useState<Record<string, string>>({}), [enviando, setEnviando] = useState(false), [general, setGeneral] = useState(''), [cupon, setCupon] = useState<{ codigo: string; valor: number } | null>(null), [cod, setCod] = useState(''), [cupErr, setCupErr] = useState(''), [cambio, setCambio] = useState('')
   useEffect(() => { setD(x => ({ ...x, ...leerLocal<Partial<D>>('sp_datos', {}), publicidad: false })) }, [])
-  useEffect(() => { if (items.length) medir('begin_checkout', { currency: 'USD', value: items.reduce((s, i) => s + i.precio * i.cantidad, 0), items: items.map(articulo) }) }, [items.length > 0]) // eslint-disable-line
+  useEffect(() => { if (items.length) medir('begin_checkout', { currency: 'USD', value: items.reduce((s, i) => s + unidad(i) * i.cantidad, 0), items: items.map(articulo) }) }, [items.length > 0]) // eslint-disable-line
   useEffect(() => { clave.current = crypto.randomUUID() }, [items, d, cupon])
   const pon = <K extends keyof D>(k: K, v: D[K]) => { setD(x => ({ ...x, [k]: v })); setErr(e => ({ ...e, [k]: '' })) }
-  const sub = items.reduce((s, i) => s + i.precio * i.cantidad, 0)
+  const sub = items.reduce((s, i) => s + unidad(i) * i.cantidad, 0)
   const envio = d.entrega === 'recojo' ? 0 : d.distrito && d.distrito !== 'otro' ? costoEnvio(zonas, d.distrito, sub) : null
   useEffect(() => { setCupon(null) }, [sub, envio])
   const porCotizar = d.entrega === 'envio' && d.distrito === 'otro'
@@ -77,7 +77,7 @@ export default function Pagar({ zonas, tc, prueba }: { zonas: Zona[]; tc: number
         <label className="check"><input type="checkbox" checked={d.recordar} onChange={e => pon('recordar', e.target.checked)} />Recordar mis datos en este equipo</label>
       </div>
       <aside className="resumen">
-        <h2>Tu pedido</h2><ul>{items.map(i => <li key={i.id}><img src={foto(i.imagen, true)} alt="" width="48" height="48" /><span>{i.nombre}<small>{i.detalle && i.detalle + ' · '}{i.cantidad}{i.porMetro ? ' m' : ' u.'}</small></span><b>{usd(i.precio * i.cantidad)}</b></li>)}</ul>
+        <h2>Tu pedido</h2><ul>{items.map(i => <li key={i.id}><img src={foto(i.imagen, true)} alt="" width="48" height="48" /><span>{i.nombre}<small>{i.detalle && i.detalle + ' · '}{i.cantidad}{i.porMetro ? ' m' : ' u.'}</small></span><b>{usd(unidad(i) * i.cantidad)}</b></li>)}</ul>
         <div className="cupon">{cupon ? <p>Código <b>{cupon.codigo}</b> <button type="button" className="enlace" onClick={() => setCupon(null)}>Quitar</button></p> : <><input value={cod} onChange={e => setCod(e.target.value)} placeholder="Cupón o gift card" aria-label="Cupón o gift card" /><button type="button" className="boton claro" disabled={cod.trim().length < 4} onClick={async () => { const r = await verCupon(cod, sub, envio ?? 0); if (r.ok) { setCupon({ codigo: cod.trim().toUpperCase(), valor: r.dato }); setCupErr('') } else setCupErr(r.error) }}>Aplicar</button></>}</div>{cupErr && <em className="error" role="alert">{cupErr}</em>}
         <dl><dt>Subtotal</dt><dd>{usd(sub)}</dd><dt>{d.entrega === 'recojo' ? 'Recojo' : 'Envío'}</dt><dd>{d.entrega === 'envio' && envio === null ? (d.distrito ? 'Por calcular' : 'Elige distrito') : envio ? usd(envio) : 'Gratis'}</dd>{cupon && <><dt>Descuento</dt><dd>−{usd(cupon.valor)}</dd></>}<dt className="total">{porCotizar ? 'Total sin envío' : 'Total'}</dt><dd className="total">{usd(total)}</dd></dl>
         <p className="nota">{soles(total, tc)} referencial. Se cobra en dólares.</p>{general && <p className="error caja" role="alert">{general}</p>}

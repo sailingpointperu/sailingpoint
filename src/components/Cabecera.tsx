@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useCarrito } from '@/lib/carrito'
-import { foto, usd } from '@/lib/reglas'
+import { foto, unidad, usd } from '@/lib/reglas'
 import type { Nodo } from '@/lib/categorias'
 import type { Item } from '@/lib/tipos'
 import Buscador from './Buscador'
@@ -44,5 +44,5 @@ export default function Cabecera({ menu, barcos, marcas, promedio }: { menu: Nod
 function Agregado() {
   const [x, setX] = useState<Item | null>(null)
   useEffect(() => { let t: ReturnType<typeof setTimeout>; const f = (e: Event) => { setX((e as CustomEvent<Item>).detail); clearTimeout(t); t = setTimeout(() => setX(null), 5000) }; window.addEventListener('sp:agregado', f); return () => { window.removeEventListener('sp:agregado', f); clearTimeout(t) } }, [])
-  return <div className="agregado-zona" role="status">{x && <div className="agregado"><img src={foto(x.imagen, true)} alt="" width="56" height="56" /><div><b>Agregado al carrito</b><p>{x.nombre}{x.detalle && ` · ${x.detalle}`}</p><span>{usd(x.precio * x.cantidad)}</span></div><button className="equis" aria-label="Cerrar" onClick={() => setX(null)}><Equis /></button><Link className="boton" href="/pagar" onClick={() => setX(null)}>Pagar</Link><Link className="boton claro" href="/carrito" onClick={() => setX(null)}>Ver carrito</Link></div>}</div>
+  return <div className="agregado-zona" role="status">{x && <div className="agregado"><img src={foto(x.imagen, true)} alt="" width="56" height="56" /><div><b>Agregado al carrito</b><p>{x.nombre}{x.detalle && ` · ${x.detalle}`}</p><span>{usd(unidad(x) * x.cantidad)}</span></div><button className="equis" aria-label="Cerrar" onClick={() => setX(null)}><Equis /></button><Link className="boton" href="/pagar" onClick={() => setX(null)}>Pagar</Link><Link className="boton claro" href="/carrito" onClick={() => setX(null)}>Ver carrito</Link></div>}</div>
 }
