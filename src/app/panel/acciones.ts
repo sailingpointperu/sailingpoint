@@ -41,7 +41,7 @@ export async function llamar(fn: (typeof FUNCIONES)[number], args: Record<string
 }
 /** Tablas de contenido que se editan directo. La base vuelve a revisar los permisos. */
 const TABLAS: Record<string, { id: string; campos: string[] }> = {
-  pedidos: { id: 'id', campos: ['nota_interna', 'orden_sp', 'cotizacion_ct'] }, clientes: { id: 'id', campos: ['nota', 'nombre', 'celular'] }, resenas: { id: 'id', campos: ['visible', 'destacada'] },
+  pedidos: { id: 'id', campos: ['nota_interna', 'orden_sp', 'cotizacion_ct', 'alerta_pago'] }, clientes: { id: 'id', campos: ['nota', 'nombre', 'celular'] }, resenas: { id: 'id', campos: ['visible', 'destacada'] },
   banners: { id: 'id', campos: ['grupo', 'titulo', 'subtitulo', 'boton', 'enlace', 'imagen', 'imagen_movil', 'color', 'posicion', 'orden', 'visible'] },
   cupones: { id: 'codigo', campos: ['codigo', 'tipo', 'valor', 'saldo', 'minimo', 'usos_max', 'vence', 'activo', 'nota'] }, productos: { id: 'id', campos: ['visible', 'destacado', 'orden'] },
   sinonimos: { id: 'termino', campos: ['termino', 'equivale'] }, zonas_envio: { id: 'distrito', campos: ['distrito', 'tarifa', 'gratis_desde'] }, ajustes: { id: 'clave', campos: ['valor'] },

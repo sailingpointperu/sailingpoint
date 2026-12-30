@@ -20,8 +20,10 @@ export type Catalogo = {
 export type Item = { id: string; slug: string; nombre: string; detalle: string; imagen: string | null; precio: number; cantidad: number; porMetro: boolean }
 export type Pedido = {
   numero: number; token: string; estado: 'pendiente' | 'pagado' | 'en_ruta' | 'entregado' | 'cancelado'; creado: string; nombre: string; correo: string
-  entrega: { tipo: 'recojo' | 'envio'; distrito?: string; direccion?: string; referencia?: string }; comprobante: { tipo: 'boleta' | 'factura'; numero?: string; razon?: string }
+  entrega: { tipo: 'recojo' | 'envio'; distrito?: string; direccion?: string; referencia?: string }; comprobante: { tipo: 'boleta' | 'factura'; numero?: string; razon?: string; direccion?: string }
   medio_pago: string; subtotal: number; envio: number | null; descuento: number; total: number; tipo_cambio: number
   items: { variante: string | null; nombre: string; detalle: string; imagen: string | null; precio: number; cantidad: number; slug: string | null }[]
+  /** Lo que impide cobrar todavía, y si aún hay stock para un pedido sin pagar. */
+  falta: 'envio' | 'documento' | null; alcanza: boolean
   resena: boolean; documento: { tipo: string; serie: string | null; numero: number | null; estado: string; enlace: string | null } | null
 }

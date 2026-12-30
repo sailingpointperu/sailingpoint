@@ -21,6 +21,7 @@ describe.skipIf(!pub)('base de datos', () => {
     const v = (await adm.from('variantes').select('id,precio,oferta,producto_id,productos!variantes_producto_id_fkey!inner(cotizar,visible)').eq('productos.cotizar', false)).data!
     const inv = new Map((await adm.from('inventario').select('variante_id,stock')).data!.map(i => [i.variante_id, i.stock]))
     A = v.find(x => x.precio >= 20 && x.precio < 60 && !x.oferta && inv.get(x.id) >= 6); caro = v.find(x => x.precio > 210 && inv.get(x.id) > 1)
+    expect((await adm.from('inventario').update({ stock: 40 }).eq('variante_id', A.id)).error).toBeNull() // la base es desechable: alcanza para todas las pruebas
     cot = (await adm.from('variantes').select('id,productos!variantes_producto_id_fkey!inner(cotizar)').eq('productos.cotizar', true).limit(1)).data![0]
   })
   it('el público no lee tablas ni llama funciones internas', async () => {
@@ -90,6 +91,48 @@ describe.skipIf(!pub)('base de datos', () => {
     await anon.rpc('simular_pago', { p_token: p.data.token, p_aprobado: true }); expect((await crear(base([{ id: A.id, cantidad: 1 }], { cupon: c }))).error?.message).toMatch(/código/)
     const q = await crear(base([{ id: A.id, cantidad: 1 }], { cupon: g })); expect(q.data.total).toBe(0); expect((await anon.rpc('ver_pedido', { p_token: q.data.token })).data.estado).toBe('pagado')
     expect((await adm.from('cupones').select('saldo').eq('codigo', g).single()).data!.saldo).toBeCloseTo(500 - A.precio, 2)
+  })
+  const prov = { tipo: 'envio', distrito: 'Arequipa', direccion: 'Calle Prueba 123' }, ver = async (t: string) => (await anon.rpc('ver_pedido', { p_token: t })).data, simular = (t: string) => anon.rpc('simular_pago', { p_token: t, p_aprobado: true }), idDe = async (t: string) => (await adm.from('pedidos').select('id').eq('token', t).single()).data!.id
+  it('provincia: no se cobra hasta que el equipo pone el envío', async () => {
+    const t = (await crear(base([{ id: A.id, cantidad: 1 }], { entrega: prov }))).data.token, id = await idDe(t), antes = await stock(A.id); expect((await ver(t)).falta).toBe('envio')
+    expect((await simular(t)).error?.message).toMatch(/envío/); expect((await equipo.rpc('equipo_estado', { p_pedido: id, p_estado: 'pagado' })).error?.message).toMatch(/envío/); expect((await equipo.rpc('equipo_resumen')).data.por_envio).toBeGreaterThan(0)
+    expect((await anon.rpc('equipo_envio', { p_pedido: id, p_monto: 1 })).error).toBeTruthy(); expect((await equipo.rpc('equipo_envio', { p_pedido: id, p_monto: 12.5 })).error).toBeNull()
+    const p = await ver(t); expect(p.falta).toBeNull(); expect(p.total).toBeCloseTo(A.precio + 12.5, 2); expect((await adm.from('correos').select('tipo').eq('pedido_id', id)).data!.map(c => c.tipo)).toContain('envio_listo')
+    expect((await simular(t)).data).toBe(true); expect(await stock(A.id)).toBe(antes - 1)
+  })
+  it('gift card en provincia: cubre también el envío y se paga sola al definirlo', async () => {
+    const g = 'GIFTP' + Date.now(); await adm.from('cupones').insert({ codigo: g, tipo: 'gift_card', valor: 500, saldo: 500 })
+    const r = await crear(base([{ id: A.id, cantidad: 1 }], { entrega: prov, cupon: g })); expect(r.data.total).toBe(0); expect((await ver(r.data.token)).estado).toBe('pendiente')
+    expect((await equipo.rpc('equipo_envio', { p_pedido: await idDe(r.data.token), p_monto: 10 })).error).toBeNull(); expect(await ver(r.data.token)).toMatchObject({ estado: 'pagado', total: 0 }); expect((await adm.from('cupones').select('saldo').eq('codigo', g).single()).data!.saldo).toBeCloseTo(490 - A.precio, 2)
+  })
+  it('si el envío pasa la boleta de S/ 700, pide el documento antes de cobrar', async () => {
+    const t = (await crear(base([{ id: A.id, cantidad: 1 }], { entrega: prov }))).data.token; await equipo.rpc('equipo_envio', { p_pedido: await idDe(t), p_monto: 250 }); expect((await ver(t)).falta).toBe('documento'); expect((await simular(t)).error?.message).toMatch(/documento/)
+    expect((await anon.rpc('completar_documento', { p_token: t, p_documento: 'DNI', p_numero: '123' })).error?.message).toMatch(/documento/); expect((await anon.rpc('completar_documento', { p_token: t, p_documento: 'DNI', p_numero: '12345678' })).error).toBeNull(); expect((await simular(t)).data).toBe(true)
+    expect((await anon.rpc('completar_documento', { p_token: t, p_documento: 'DNI', p_numero: '87654321' })).error).toBeTruthy()
+  })
+  it('pago en soles: exacto marca pagado; otro monto queda por revisar', async () => {
+    const nuevo = async () => { const t = (await crear(base([{ id: A.id, cantidad: 1 }]))).data.token; return (await adm.from('pedidos').select('id,total,tipo_cambio').eq('token', t).single()).data! }, pagar = (id: string, m: number, mon: string) => adm.rpc('confirmar_pago', { p_pedido: id, p_pasarela: 'izipay', p_referencia: crypto.randomUUID(), p_monto: m, p_comprobante: 'prueba', p_moneda: mon }), ped = async (id: string) => (await adm.from('pedidos').select('estado,alerta_pago,pagos(monto,moneda,monto_usd)').eq('id', id).single()).data!
+    const x = await nuevo(), s = Math.round(x.total * x.tipo_cambio * 100) / 100; expect((await pagar(x.id, s, 'PEN')).data).toBe(true); expect(await ped(x.id)).toMatchObject({ estado: 'pagado', alerta_pago: false, pagos: [{ monto: s, moneda: 'PEN', monto_usd: x.total }] })
+    const y = await nuevo(); expect((await pagar(y.id, y.total, 'PEN')).data).toBe(false); expect(await ped(y.id)).toMatchObject({ estado: 'pendiente', alerta_pago: true }); expect((await pagar(y.id, 1, 'EUR')).error).toBeTruthy()
+    expect((await equipo.from('pedidos').update({ alerta_pago: false }).eq('id', y.id)).error).toBeNull(); expect((await anon.rpc('confirmar_pago', { p_pedido: y.id, p_pasarela: 'x', p_referencia: 'x', p_monto: 1, p_moneda: 'PEN' })).error).toBeTruthy()
+  })
+  it('factura: exige la dirección fiscal y la guarda', async () => {
+    const com = { tipo: 'factura', documento: 'RUC', numero: '20100070970', razon: 'EMPRESA SAC' }; expect((await crear(base([{ id: A.id, cantidad: 1 }], { comprobante: com }))).error?.message).toMatch(/dirección fiscal/)
+    const r = await crear(base([{ id: A.id, cantidad: 1 }], { comprobante: { ...com, direccion: 'Av. Prueba 100, Lima' } })); expect(r.error).toBeNull(); expect((await ver(r.data.token)).comprobante.direccion).toBe('Av. Prueba 100, Lima')
+  })
+  it('tipo de cambio: lee SUNAT y no acepta datos raros', async () => {
+    const leer = async (t: string) => (await adm.rpc('leer_tipo_cambio', { p_texto: t })).data, tc = async () => (await adm.from('ajustes').select('valor').eq('clave', 'tipo_cambio').single()).data!.valor, a = await tc()
+    expect(await leer('30/12/2026|3.5|3.506|\n')).toBe('ok'); expect(await tc()).toEqual({ venta: 3.506, fecha: '2026-12-30' })
+    for (const [t, re] of [['<html>', /legible/], ['30/12/2026|3.5|9.9|', /rango/], ['99/99/2026|3.5|3.5|', /rango/], ['30/12/2026|3.5|4.2|', /distinto/]] as const) expect(await leer(t)).toMatch(re)
+    await leer('01/12/2026|3.4|3.41|'); expect((await tc()).venta).toBe(3.506); expect((await anon.rpc('leer_tipo_cambio', { p_texto: '' })).error).toBeTruthy(); await adm.from('ajustes').update({ valor: a }).eq('clave', 'tipo_cambio')
+  })
+  it('límite por visitante sin afectar a otros', async () => {
+    const v = crypto.randomUUID(), pide = async (x: string) => (await anon.rpc('permiso', { p_que: 'codigo', p_visitante: x })).data; for (let i = 0; i < 15; i++) expect(await pide(v)).toBe(true)
+    expect(await pide(v)).toBe(false); expect(await pide(v + 'x')).toBe(true); expect((await anon.rpc('permiso', { p_que: 'otro', p_visitante: v })).data).toBe(false)
+  })
+  it('los dos kits vigentes descuentan sus piezas', async () => {
+    await adm.rpc('cargar_kits'); expect((await adm.rpc('cargar_kits')).data).toBe(0); const ps = ['PV-7AA79856', 'PV-D52D5BD5'], antes = await Promise.all(ps.map(stock)), propio = await stock('PR-4D663D83')
+    const r = await crear(base([{ id: 'PR-4D663D83', cantidad: 1 }])); expect(r.error).toBeNull(); expect((await simular(r.data.token)).data).toBe(true); expect(await Promise.all(ps.map(stock))).toEqual([antes[0] - 10, antes[1] - 13]); expect(await stock('PR-4D663D83')).toBe(propio)
   })
   it('mis pedidos solo con el correo verificado, y reporte de 26 columnas', async () => {
     expect((await cliente.rpc('mis_pedidos')).data.length).toBeGreaterThan(0); expect((await equipo.rpc('mis_pedidos')).data).toEqual([]); expect((await anon.rpc('mis_pedidos')).error).toBeTruthy()

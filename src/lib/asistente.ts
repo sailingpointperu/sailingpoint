@@ -48,7 +48,7 @@ export async function usarHerramienta(cat: Catalogo, nombre: string, entrada: un
   }
   if (nombre === 'ver_producto') { const p = cat.productos.find(x => x.slug === str(e.slug)); return p ? { ...ficha(p, true), parecidos: parecidos(cat, p, 4).map(x => x.slug) } : { error: 'No existe ese producto.' } }
   if (nombre === 'mostrar_productos') { const ps = (Array.isArray(e.slugs) ? e.slugs : []).slice(0, 4).map(s => cat.productos.find(p => p.slug === s)).filter(p => !!p); for (const p of ps) if (!sal.productos.some(t => t.id === p.id)) sal.productos.push(tarjeta(p)); return { mostrados: ps.map(p => p.nombre) } }
-  if (nombre === 'calcular_envio') { const d = cat.zonas.find(z => plano(z.distrito) === plano(str(e.distrito)) || (plano(str(e.distrito)) === 'surco' && z.distrito === 'Santiago de Surco')); const c = d ? costoEnvio(cat.zonas, d.distrito, Number(e.subtotal_usd) || 0) : null; return c === null ? { resultado: 'Ese destino se coordina por WhatsApp.' } : { distrito: d!.distrito, costo: c === 0 ? 'gratis' : usd(c), gratis_desde: d!.gratisDesde ? usd(d!.gratisDesde) : null } }
+  if (nombre === 'calcular_envio') { const d = cat.zonas.find(z => plano(z.distrito) === plano(str(e.distrito)) || (plano(str(e.distrito)) === 'surco' && z.distrito === 'Santiago de Surco')); const c = d ? costoEnvio(cat.zonas, d.distrito, Number(e.subtotal_usd) || 0) : null; return c === null ? { resultado: 'Sin tarifa fija. El cliente hace su pedido sin pagar, el equipo calcula el envío y le manda un enlace para pagar todo junto.' } : { distrito: d!.distrito, costo: c === 0 ? 'gratis' : usd(c), gratis_desde: d!.gratisDesde ? usd(d!.gratisDesde) : null } }
   if (nombre === 'estado_pedido') { const { data } = await publico().rpc('estado_pedido', { p_numero: Math.trunc(Number(e.numero)) || 0, p_correo: str(e.correo) }); return data ? { estado: ESTADOS[data.estado as keyof typeof ESTADOS], entrega: data.entrega } : { error: 'No hay un pedido con ese número y correo.' } }
   if (nombre === 'avisar_al_equipo') {
     const resumen = str(e.resumen) || ctx.charla.at(-1)?.texto || 'Tengo una consulta.'; sal.whatsapp = resumen
@@ -102,7 +102,7 @@ ${paginas.filter(p => ['nosotros', 'envios-y-pagos', 'cambios-y-devoluciones'].i
 Preguntas frecuentes
 ${datos.faq.map(f => `P: ${f.pregunta}\nR: ${f.respuesta}`).join('\n')}
 
-Tarifas de envío: ${cat.zonas.map(z => `${z.distrito} ${usd(z.tarifa)}${z.gratisDesde ? ` (gratis desde ${usd(z.gratisDesde)})` : ''}`).join('; ')}. Otros destinos se coordinan por WhatsApp.
+Tarifas de envío: ${cat.zonas.map(z => `${z.distrito} ${usd(z.tarifa)}${z.gratisDesde ? ` (gratis desde ${usd(z.gratisDesde)})` : ''}`).join('; ')}. A otros distritos y provincia no hay tarifa fija: el cliente hace su pedido sin pagar, el equipo calcula el envío y le manda un enlace para pagar todo junto.
 Boleta: el documento solo es obligatorio si la compra supera S/ 700. Factura: RUC y razón social. Se cobra en dólares.
 
 Información para clientes y respuestas aprobadas por el equipo. Mandan sobre tu conocimiento general; en precio, disponibilidad y envío mandan siempre las herramientas.
@@ -158,7 +158,7 @@ export function sinClaude(cat: Catalogo, texto: string): Respuesta {
   if (hay(/mi pedido|estado del pedido|seguimiento/)) return { texto: 'Puedes ver el estado en «Mis pedidos», arriba a la derecha. Si no lo encuentras, escríbenos.', productos: [], whatsapp: texto }
   const z = cat.zonas.find(z => t.includes(plano(z.distrito))) ?? (/\bsurco\b/.test(t) ? cat.zonas.find(z => z.distrito === 'Santiago de Surco') : undefined)
   if (z && hay(/envio|envian|delivery|despacho|llega/)) return { texto: `El envío a ${z.distrito} cuesta ${usd(z.tarifa)}${z.gratisDesde ? ` y es gratis desde ${usd(z.gratisDesde)}` : ''}. Llega en 1 a 4 días hábiles.`, productos: [] }
-  if (hay(/envio|envian|delivery|despacho|provincia|recoj|recog/)) return { texto: 'Recojo gratis en Surco o envío en Lima desde US$ 4.50, de 1 a 4 días hábiles. En la zona 1 es gratis desde US$ 150. A provincia lo coordinamos por WhatsApp.', productos: [] }
+  if (hay(/envio|envian|delivery|despacho|provincia|recoj|recog/)) return { texto: 'Recojo gratis en Surco o envío en Lima desde US$ 4.50, de 1 a 4 días hábiles. En la zona 1 es gratis desde US$ 150. Para otros distritos y provincia, haz tu pedido sin pagar: calculamos el envío y te mandamos un enlace para pagar todo junto.', productos: [] }
   if (hay(/devol|cambio|cambiar|no me queda/)) return { texto: 'Tienes 2 semanas para cambios o devoluciones, si el producto está sin uso y en las mismas condiciones.', productos: [] }
   if (hay(/como (pago|pagar)|medios? de pago|yape|plin|tarjeta|transferencia|factura|boleta/)) return { texto: 'Puedes pagar con tarjeta, Yape o transferencia. Emitimos boleta o factura. Los precios son en dólares.', productos: [] }
   const r = buscar(cat, texto, 4)

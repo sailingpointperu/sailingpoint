@@ -4,7 +4,7 @@ import { principales } from '@/lib/categorias'
 import { getCatalogo } from '@/lib/db'
 type P = { params: Promise<{ slug: string }> }
 type Q = P & { searchParams: Promise<{ cat?: string; tipo?: string }> }
-export async function generateMetadata({ params }: P) { const { slug } = await params; return { title: 'Todo para ' + ((await getCatalogo()).barcos.find(b => b.slug === slug)?.nombre ?? 'tu barco') } }
+export async function generateMetadata({ params }: P) { const { slug } = await params; return { alternates: { canonical: `/barco/${slug}` }, title: 'Todo para ' + ((await getCatalogo()).barcos.find(b => b.slug === slug)?.nombre ?? 'tu barco') } }
 export default async function Barco({ params, searchParams }: Q) {
   const { slug } = await params, { cat: c, tipo } = await searchParams, cat = await getCatalogo(), b = cat.barcos.find(x => x.slug === slug); if (!b) notFound()
   const todos = cat.productos.filter(p => p.barcos.includes(slug)), base = `/barco/${slug}`, cs = principales(cat.categorias).filter(x => todos.some(p => p.categoria === x.slug)), act = cs.find(x => x.slug === c), enCat = act ? todos.filter(p => p.categoria === act.slug) : todos, ts = act ? cat.categorias.filter(x => x.padre === act.slug && enCat.some(p => p.subcategoria === x.slug)) : [], t = ts.find(x => x.slug === tipo)

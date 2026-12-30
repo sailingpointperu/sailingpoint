@@ -8,7 +8,7 @@ export const foto = (id: string | null | undefined, chica = false) => !id ? '/si
 export const ESTADOS = { pendiente: 'Pendiente', pagado: 'Pagado', en_ruta: 'En ruta', entregado: 'Entregado', cancelado: 'Cancelado' } as const
 export const MEDIOS: Record<string, string> = { tarjeta: 'Tarjeta', yape: 'Yape', qr: 'Plin / QR', transferencia: 'Transferencia', efectivo: 'Efectivo', link: 'Link de pago' }
 
-/** null = la tarifa se coordina por WhatsApp. La base repite este cálculo: aquí solo se muestra. */
+/** null = el equipo pone la tarifa antes de cobrar. La base repite este cálculo: aquí solo se muestra. */
 export function costoEnvio(zonas: Zona[], distrito: string, subtotal: number): number | null {
   const z = zonas.find(z => z.distrito === distrito)
   if (!z) return null

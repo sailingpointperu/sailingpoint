@@ -44,7 +44,7 @@ it('nada de lo que recibe el modelo trae códigos, stock ni datos internos', asy
 it('calcula envío y exige número y correo para un pedido', async () => {
   const sal: Respuesta = { texto: '', productos: [] }
   expect(await usarHerramienta(cat, 'calcular_envio', { distrito: 'miraflores', subtotal_usd: 150 }, sal)).toMatchObject({ costo: 'gratis' })
-  expect(await usarHerramienta(cat, 'calcular_envio', { distrito: 'Arequipa', subtotal_usd: 10 }, sal)).toMatchObject({ resultado: expect.stringContaining('WhatsApp') })
+  expect(await usarHerramienta(cat, 'calcular_envio', { distrito: 'Arequipa', subtotal_usd: 10 }, sal)).toMatchObject({ resultado: expect.stringContaining('pagar todo junto') })
   expect(await usarHerramienta(cat, 'estado_pedido', { numero: 1001, correo: 'otra@persona.test' }, sal)).toHaveProperty('error')
   expect(await usarHerramienta(cat, 'mostrar_productos', 'basura', sal)).toEqual({ mostrados: [] })
 })

@@ -1,16 +1,19 @@
 import Link from 'next/link'
 import Asistente from '@/components/Asistente'
 import Cabecera from '@/components/Cabecera'
+import Medicion from '@/components/Medicion'
 import { Wsp } from '@/components/iconos'
 import { arbol } from '@/lib/categorias'
 import { getCatalogo } from '@/lib/db'
 import { whatsapp } from '@/lib/reglas'
+import { ABIERTA } from '@/lib/web'
 export const revalidate = 60
 export default async function Tienda({ children }: { children: React.ReactNode }) {
   const cat = await getCatalogo(), a = cat.ajustes
   const menu = arbol(cat.categorias, cat.productos)
   const prom = cat.resenas.length ? cat.resenas.reduce((s, r) => s + r.estrellas, 0) / cat.resenas.length : 5
   return <>
+    {ABIERTA && <Medicion id={process.env.GA4_ID || 'G-YEYBKJG1FN'} />}
     <a className="saltar" href="#contenido">Ir al contenido</a>
     {a.modo_prueba && <p className="aviso-prueba">Web de prueba: no cobra ni envía pedidos.</p>}
     <Cabecera menu={menu} barcos={cat.barcos} promedio={prom.toFixed(1).replace('.0', '')} />

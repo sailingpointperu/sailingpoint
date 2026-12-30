@@ -1,9 +1,10 @@
 'use client'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { pedirAviso } from '@/lib/acciones'
 import { agregar } from '@/lib/carrito'
+import { articulo, medir } from '@/lib/medir'
 import { detalleVariante, foto, precioDe, soles, usd, whatsapp } from '@/lib/reglas'
 import type { Catalogo, Producto } from '@/lib/tipos'
 import { Wsp } from './iconos'
@@ -15,6 +16,7 @@ export default function Ficha({ p: original, barcos, ajustes }: { p: Producto; b
   const p = { ...original, opciones: original.opciones.map(o => ({ ...o, valores: o.valores.filter(x => original.variantes.some(v => v.opciones[o.id] === x.id)) })).filter(o => o.valores.length) }
   const unicas = Object.fromEntries(p.opciones.filter(o => o.valores.length === 1).map(o => [o.id, o.valores[0].id]))
   const [sel, setSel] = useState<Record<string, string>>(unicas), [img, setImg] = useState(p.imagenes[0] ?? null), [n, setN] = useState(1), [falta, setFalta] = useState(false), [aviso, setAviso] = useState('')
+  useEffect(() => { medir('view_item', { currency: 'USD', items: [{ item_id: original.id, item_name: original.nombre }] }) }, [original.id, original.nombre])
   const casa = (v: Producto['variantes'][number], s: Record<string, string>) => p.opciones.every(o => !s[o.id] || v.opciones[o.id] === s[o.id])
   const v = p.variantes.length === 1 ? p.variantes[0] : p.opciones.every(o => sel[o.id]) ? p.variantes.find(x => casa(x, sel)) ?? null : null
   const minimo = p.variantes.filter(x => x.precio !== null && casa(x, sel)).sort((a, b) => precioDe(a)! - precioDe(b)!)[0], ver = v ?? minimo
