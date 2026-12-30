@@ -1,0 +1,16 @@
+import Link from 'next/link'
+import Filtro from '@/components/panel/Filtro'
+import { plano } from '@/lib/busqueda'
+import { enCamino, equipo, ESTADO_UNIDAD, varianteDe } from '@/lib/panel'
+import { fechaLima } from '@/lib/reglas'
+export const metadata = { title: 'En camino' }
+export default async function P({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const { estado = '', q = '' } = await searchParams, { db } = await equipo(), [{ pedidos, unidades }, { data: sin }, { data: sy }] = await Promise.all([enCamino(db), db.from('ordenes_sin_cubrir').select('*').order('codigo'), db.from('sincronizaciones').select('creado').eq('tipo', 'importacion_unidades').maybeSingle()])
+  const ws = plano(q).split(/\s+/).filter(Boolean), l = unidades.filter(u => (!estado || u.estado === estado) && ws.every(w => plano(`${u.producto} ${varianteDe(u)} ${u.codigo} ${u.pedido} ${u.cliente} ${u.ordenes.join(' ')}`).includes(w)))
+  const suma = (p: string, e?: string) => unidades.filter(u => u.pedido === p && (!e || u.estado === e)).reduce((s, u) => s + Number(u.cantidad), 0)
+  return <><h1>En camino</h1><p className="aviso-azul">Sale de la hoja «Importaciones en curso», que sigue mandando: asigna y libera unidades ahí.{sy && ` Última carga: ${fechaLima(sy.creado, true)}.`}</p>
+    <div className="tabla"><table><thead><tr><th>Importación</th><th>Llegada</th><th className="n">Vienen</th><th className="n">Libres</th><th className="n">Reservadas</th><th className="n">Por confirmar</th></tr></thead><tbody>{pedidos.map(p => <tr key={p.pedido}><td><Link href={`/panel/importaciones?q=${encodeURIComponent(p.pedido)}`}><b>{p.pedido}</b></Link><small>{p.estado}</small></td><td className="multi">{p.llego ? `Llegó el ${fechaLima(p.llego + 'T12:00:00-05:00')}` : p.llegada || '—'}</td><td className="n">{suma(p.pedido)}</td><td className="n"><b>{suma(p.pedido, 'libre')}</b></td><td className="n">{suma(p.pedido, 'reservado')}</td><td className="n">{suma(p.pedido, 'dudoso')}</td></tr>)}</tbody></table>{!pedidos.length && <p className="nada">No hay importaciones en curso.</p>}</div>
+    <Filtro base="/panel/importaciones" q={q} actual={estado} texto="Producto, talla, código, orden o cliente" pestañas={[['', 'Todo'], ...Object.entries(ESTADO_UNIDAD)]} />
+    <div className="tabla"><table><thead><tr><th>Producto</th><th>Importación</th><th className="n">Cant.</th><th>Estado</th><th>Para quién</th></tr></thead><tbody>{l.map(u => <tr key={u.id}><td className="multi">{u.producto}<small>{[varianteDe(u), u.codigo].filter(Boolean).join(' · ')}</small></td><td>{u.pedido}</td><td className="n">{Number(u.cantidad)}</td><td><span className={'sello u-' + u.estado}>{ESTADO_UNIDAD[u.estado]}</span></td><td className="multi">{u.ordenes.map(o => <Link key={o} href={`/panel/ordenes/${o}`}>{o} </Link>)}{u.cliente}{u.nota && <small>{u.nota}</small>}</td></tr>)}</tbody></table>{!l.length && <p className="nada">No hay unidades con ese filtro.</p>}</div>
+    {!!sin?.length && <section className="caja"><h2>Órdenes sin cubrir</h2><ul>{sin.map(s => <li key={s.id}><Link href={`/panel/ordenes/${s.codigo}`}>{s.codigo}</Link> · {s.pidio}<small> {s.motivo}</small></li>)}</ul></section>}</>
+}
