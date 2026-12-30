@@ -3,9 +3,9 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { pedirAviso } from '@/lib/acciones'
-import { agregar } from '@/lib/carrito'
 import { articulo, medir } from '@/lib/medir'
 import { detalleVariante, foto, precioDe, soles, usd, whatsapp } from '@/lib/reglas'
+import { agregarSiHay } from '@/lib/stock'
 import type { Catalogo, Producto } from '@/lib/tipos'
 import { Wsp } from './iconos'
 import Texto from './Texto'
@@ -15,16 +15,16 @@ export default function Ficha({ p: original, barcos, ajustes }: { p: Producto; b
   // Tiendada guarda valores sin variante: solo se ofrecen los que existen.
   const p = { ...original, opciones: original.opciones.map(o => ({ ...o, valores: o.valores.filter(x => original.variantes.some(v => v.opciones[o.id] === x.id)) })).filter(o => o.valores.length) }
   const unicas = Object.fromEntries(p.opciones.filter(o => o.valores.length === 1).map(o => [o.id, o.valores[0].id]))
-  const [sel, setSel] = useState<Record<string, string>>(unicas), [img, setImg] = useState(p.imagenes[0] ?? null), [n, setN] = useState(1), [falta, setFalta] = useState(false), [aviso, setAviso] = useState('')
+  const [sel, setSel] = useState<Record<string, string>>(unicas), [img, setImg] = useState(p.imagenes[0] ?? null), [n, setN] = useState(1), [falta, setFalta] = useState(false), [aviso, setAviso] = useState(''), [corto, setCorto] = useState(''), [oc, setOc] = useState(false)
   useEffect(() => { medir('view_item', { currency: 'USD', items: [{ item_id: original.id, item_name: original.nombre }] }) }, [original.id, original.nombre])
   const casa = (v: Producto['variantes'][number], s: Record<string, string>) => p.opciones.every(o => !s[o.id] || v.opciones[o.id] === s[o.id])
   const v = p.variantes.length === 1 ? p.variantes[0] : p.opciones.every(o => sel[o.id]) ? p.variantes.find(x => casa(x, sel)) ?? null : null
   const minimo = p.variantes.filter(x => x.precio !== null && casa(x, sel)).sort((a, b) => precioDe(a)! - precioDe(b)!)[0], ver = v ?? minimo
   const hay = v ? v.hay : p.variantes.some(x => x.hay), agotada = !p.cotizar && (v ? !v.hay : !p.variantes.some(x => x.hay)), variosPrecios = !v && new Set(p.variantes.map(precioDe)).size > 1
-  const elegir = (o: string, x: string) => { const s = { ...sel, [o]: sel[o] === x && !unicas[o] ? '' : x }; setSel(s); setFalta(false); const f = p.variantes.find(q => q.imagen && s[o] && q.opciones[o] === s[o] && casa(q, s)) ?? p.variantes.find(q => q.imagen && s[o] && q.opciones[o] === s[o]); if (f?.imagen) setImg(f.imagen) }
+  const elegir = (o: string, x: string) => { const s = { ...sel, [o]: sel[o] === x && !unicas[o] ? '' : x }; setSel(s); setFalta(false); setCorto(''); const f = p.variantes.find(q => q.imagen && s[o] && q.opciones[o] === s[o] && casa(q, s)) ?? p.variantes.find(q => q.imagen && s[o] && q.opciones[o] === s[o]); if (f?.imagen) setImg(f.imagen) }
   const fotos = [...new Set([...p.imagenes, ...p.variantes.map(x => x.imagen).filter(Boolean) as string[]])]
   const detalle = v ? detalleVariante(p, v.opciones) : ''
-  const sumar = (pagar: boolean) => { if (!v) { setFalta(true); return } agregar({ id: v.id, slug: p.slug, nombre: p.nombre, detalle, imagen: v.imagen ?? p.imagenes[0] ?? null, precio: precioDe(v)!, cantidad: n, porMetro: p.porMetro }); if (pagar) router.push('/pagar') }
+  const sumar = async (pagar: boolean) => { if (!v) { setFalta(true); return } if (oc) return; setOc(true); const r = await agregarSiHay({ id: v.id, slug: p.slug, nombre: p.nombre, detalle, imagen: v.imagen ?? p.imagenes[0] ?? null, precio: precioDe(v)!, cantidad: n, porMetro: p.porMetro }); setOc(false); setCorto(r.error); if (!r.error && pagar) router.push('/pagar') }
   const wsp = whatsapp(ajustes.whatsapp, `Hola, me interesa: ${p.nombre}${detalle ? ` (${detalle})` : ''}.`)
   return (
     <div className="ficha">
@@ -40,9 +40,9 @@ export default function Ficha({ p: original, barcos, ajustes }: { p: Producto; b
           : agotada ? <div className="agotado-caja"><b>Agotado{v && p.variantes.length > 1 ? ' en esta opción' : ''}</b><p>Te avisamos cuando llegue o lo traemos a pedido.</p>
             {aviso === 'ok' ? <p role="status">Listo, anotamos tu correo.</p> : <form onSubmit={async e => { e.preventDefault(); const r = await pedirAviso(p.id, String(new FormData(e.currentTarget).get('correo'))); setAviso(r.ok ? 'ok' : r.error) }}><input name="correo" type="email" required placeholder="Tu correo" aria-label="Tu correo" autoComplete="email" /><button className="boton">Avísame</button></form>}{aviso && aviso !== 'ok' && <p className="error" role="alert">{aviso}</p>}
             <a className="boton claro ancho" href={whatsapp(ajustes.whatsapp, `Hola, quiero pedir a pedido: ${p.nombre}${detalle ? ` (${detalle})` : ''}.`)} target="_blank" rel="noreferrer">Pedir a pedido</a></div>
-          : <><div className="compra"><div className="cantidad"><button type="button" aria-label="Menos" onClick={() => setN(Math.max(1, n - 1))}>−</button><input type="number" min="1" max="1000" value={n} onChange={e => setN(Math.max(1, Math.min(1000, Math.floor(Number(e.target.value)) || 1)))} aria-label={p.porMetro ? 'Metros' : 'Cantidad'} /><button type="button" aria-label="Más" onClick={() => setN(Math.min(1000, n + 1))}>+</button>{p.porMetro && <span>metros</span>}</div>
-              <button className="boton" onClick={() => sumar(false)}>Agregar al carrito</button></div>
-            <button className="boton ancho oscuro" onClick={() => sumar(true)}>Comprar ahora{p.porMetro && v ? ` · ${usd(precioDe(v)! * n)}` : ''}</button>{v?.pocas && <p className="pocas">Quedan pocas unidades</p>}</>}
+          : <><div className="compra"><div className="cantidad"><button type="button" aria-label="Menos" onClick={() => { setN(Math.max(1, n - 1)); setCorto('') }}>−</button><input type="number" min="1" max="1000" value={n} onChange={e => { setN(Math.max(1, Math.min(1000, Math.floor(Number(e.target.value)) || 1))); setCorto('') }} aria-label={p.porMetro ? 'Metros' : 'Cantidad'} /><button type="button" aria-label="Más" onClick={() => setN(Math.min(1000, n + 1))}>+</button>{p.porMetro && <span>metros</span>}</div>
+              <button className="boton" disabled={oc} onClick={() => sumar(false)}>Agregar al carrito</button></div>{corto && <p className="error corto" role="alert">{corto}</p>}
+            <button className="boton ancho oscuro" disabled={oc} onClick={() => sumar(true)}>Comprar ahora{p.porMetro && v ? ` · ${usd(precioDe(v)! * n)}` : ''}</button>{v?.pocas && <p className="pocas">Quedan pocas unidades</p>}</>}
         {!p.cotizar && hay && <ul className="ventajas"><li>Recojo gratis en Surco o envío de 1 a 4 días hábiles</li><li>Envío gratis desde US$ 150 en distritos de la zona 1</li><li><Link href="/info/cambios-y-devoluciones">2 semanas para cambios y devoluciones</Link></li></ul>}
         {!p.cotizar && <a className="consulta" href={wsp} target="_blank" rel="noreferrer"><Wsp t={20} /> Consultar por WhatsApp</a>}
         {p.descripcion && <section className="descripcion"><h2>Descripción</h2><Texto t={p.descripcion} /></section>}

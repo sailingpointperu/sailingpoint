@@ -1,11 +1,12 @@
 'use client'
 import Link from 'next/link'
-import { agregar } from '@/lib/carrito'
+import { useState } from 'react'
 import { foto, usd } from '@/lib/reglas'
+import { agregarSiHay } from '@/lib/stock'
 import type { Tarjeta as T } from '@/lib/tipos'
 
 export default function Tarjeta({ p, prioridad = false }: { p: T; prioridad?: boolean }) {
-  const baja = p.antes && p.desde ? Math.round((1 - p.desde / p.antes) * 100) : 0
+  const [corto, setCorto] = useState(''), baja = p.antes && p.desde ? Math.round((1 - p.desde / p.antes) * 100) : 0
   return (
     <article className="tarjeta">
       <Link href={`/producto/${p.slug}`} className="tarjeta-foto" tabIndex={-1} aria-hidden="true">
@@ -20,8 +21,8 @@ export default function Tarjeta({ p, prioridad = false }: { p: T; prioridad?: bo
         <h3><Link href={`/producto/${p.slug}`}>{p.nombre}</Link></h3>
         <div className="tarjeta-pie">
           {p.cotizar || p.desde === null ? <span className="precio cotiza">Cotizar</span> : <span className="precio">{p.varios && <small>Desde </small>}{usd(p.desde)}{p.porMetro && <small> / m</small>}{p.antes && <s>{usd(p.antes)}</s>}</span>}
-          {p.unica && p.hay && !p.cotizar && p.desde !== null && <button className="mas" aria-label={`Agregar ${p.nombre} al carrito`} onClick={() => agregar({ id: p.unica!, slug: p.slug, nombre: p.nombre, detalle: '', imagen: p.imagen, precio: p.desde!, cantidad: 1, porMetro: p.porMetro })}>+</button>}
-        </div>
+          {p.unica && p.hay && !p.cotizar && p.desde !== null && <button className="mas" aria-label={`Agregar ${p.nombre} al carrito`} onClick={async () => setCorto((await agregarSiHay({ id: p.unica!, slug: p.slug, nombre: p.nombre, detalle: '', imagen: p.imagen, precio: p.desde!, cantidad: 1, porMetro: p.porMetro })).error)}>+</button>}
+        </div>{corto && <p className="error corto" role="alert">{corto}</p>}
       </div>
     </article>
   )

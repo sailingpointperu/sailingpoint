@@ -1,6 +1,8 @@
 import type { Producto, Tarjeta, Zona } from './tipos'
 
 export const usd = (n: number) => 'US$ ' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/** Mensaje cuando no alcanza el stock. `maximo` llega vacío si quedan más de 5: no mostramos el número exacto. */
+export const sinStock = (maximo: number | null, ya = 0, metros = false) => maximo === 0 ? 'Se agotó.' : maximo === null ? 'No tenemos esa cantidad. Prueba con menos o escríbenos por WhatsApp.' : `Solo ${maximo === 1 ? 'queda' : 'quedan'} ${maximo}${metros ? (maximo === 1 ? ' metro' : ' metros') : ''}${ya ? ` y ya tienes ${ya} en tu carrito` : ''}.`
 export const soles = (n: number, tc: number) => 'S/ ' + (n * tc).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const LIMITE_BOLETA = 700
 export const TOPE_YAPE = 2000
