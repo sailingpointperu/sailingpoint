@@ -1,6 +1,6 @@
 /** Precio por unidad al llevar «desde» o más de la misma opción. */
 export type Tramo = { desde: number; precio: number }
-export type Variante = { id: string; opciones: Record<string, string>; imagen: string | null; precio: number | null; oferta: number | null; hay: boolean; pocas: boolean }
+export type Variante = { id: string; opciones: Record<string, string>; imagen: string | null; precio: number | null; oferta: number | null; hay: boolean; pocas: boolean; /** Fecha (aaaa-mm-dd) desde la que vuelve a haber, si está agotada y viene en una importación. */ llega?: string }
 export type Opcion = { id: string; nombre: string; tipo: 'color' | 'text'; valores: { id: string; nombre: string; color: string | null }[] }
 export type Producto = {
   id: string; slug: string; nombre: string; descripcion: string; categoria: string; subcategoria: string | null; barcos: string[]; marca: string | null
@@ -9,7 +9,7 @@ export type Producto = {
 }
 /** Lo justo para mostrar una tarjeta y filtrar; evita mandar 349 fichas completas al navegador. */
 export type Tarjeta = Pick<Producto, 'id' | 'slug' | 'nombre' | 'marca' | 'barcos' | 'subcategoria' | 'homologado' | 'segunda' | 'cotizar' | 'porMetro' | 'creado'> & {
-  imagen: string | null; imagen2: string | null; desde: number | null; antes: number | null; varios: boolean; hay: boolean; tallas: string[]; colores: string[]; unica: string | null
+  imagen: string | null; imagen2: string | null; desde: number | null; antes: number | null; varios: boolean; hay: boolean; tallas: string[]; colores: string[]; unica: string | null; llega: string | null
 }
 export type Categoria = { slug: string; nombre: string; padre: string | null; imagen: string | null }
 export type Banner = { id: number; grupo: 'principal' | 'secundario' | 'instagram'; video: string | null; titulo: string; subtitulo: string; boton: string; enlace: string; imagen: string; imagen_movil: string | null; color: string; posicion: 'left' | 'center' | 'right' }

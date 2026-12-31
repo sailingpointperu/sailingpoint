@@ -24,7 +24,8 @@ export async function sesion() {
 const leer = unstable_cache(async () => {
   const { data, error } = await publico().rpc('catalogo')
   if (error || !data) throw new Error('No se pudo leer el catálogo: ' + error?.message)
-  return data as Catalogo
+  const { llegadas = {}, ...cat } = data as Catalogo & { llegadas?: Record<string, string> }; for (const p of cat.productos) for (const v of p.variantes) if (!v.hay && llegadas[v.id]) v.llega = llegadas[v.id]
+  return cat as Catalogo
 }, ['catalogo'], { revalidate: 60, tags: ['catalogo'] })
 export const getCatalogo = cache(leer)
 

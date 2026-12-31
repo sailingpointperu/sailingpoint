@@ -26,6 +26,11 @@ export const precioPor = (base: number, tramos: Tramo[] | undefined, n: number) 
 export const unidad = (i: { precio: number; cantidad: number; porCantidad?: Tramo[] }) => precioPor(i.precio, i.porCantidad, i.cantidad)
 export const precioDe = (v: { precio: number | null; oferta: number | null }) => v.oferta ?? v.precio
 
+/** La llegada más cercana entre varias opciones agotadas. */
+export const proxima = (vs: { llega?: string }[]) => vs.flatMap(v => v.llega ?? []).sort()[0] ?? null
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+export const diaMes = (f: string) => `${Number(f.slice(8, 10))} de ${MESES[Number(f.slice(5, 7)) - 1]}`
+export const vuelve = (f: string) => `Nuevamente en stock a partir del ${diaMes(f)}`
 export function tarjeta(p: Producto): Tarjeta {
   const conPrecio = p.variantes.filter(v => v.precio !== null)
   const min = conPrecio.reduce<(typeof conPrecio)[number] | null>((a, v) => (!a || precioDe(v)! < precioDe(a)! ? v : a), null)
@@ -33,7 +38,7 @@ export function tarjeta(p: Producto): Tarjeta {
   return {
     id: p.id, slug: p.slug, nombre: p.nombre, marca: p.marca, barcos: p.barcos, subcategoria: p.subcategoria, homologado: p.homologado, segunda: p.segunda, cotizar: p.cotizar, porMetro: p.porMetro, creado: p.creado,
     imagen: p.imagenes[0] ?? null, imagen2: p.imagenes[1] ?? null, desde: min && precioDe(min), antes: min?.oferta != null ? min.precio : null,
-    varios: new Set(conPrecio.map(precioDe)).size > 1, hay: p.variantes.some(v => v.hay), tallas: nombres('text'), colores: nombres('color'), unica: p.variantes.length === 1 ? p.variantes[0].id : null,
+    varios: new Set(conPrecio.map(precioDe)).size > 1, hay: p.variantes.some(v => v.hay), tallas: nombres('text'), colores: nombres('color'), unica: p.variantes.length === 1 ? p.variantes[0].id : null, llega: !p.cotizar && !p.variantes.some(v => v.hay) ? proxima(p.variantes) : null,
   }
 }
 export const detalleVariante = (p: Producto, opciones: Record<string, string>) => p.opciones.map(o => o.valores.find(v => v.id === opciones[o.id])?.nombre).filter(Boolean).join(' · ')

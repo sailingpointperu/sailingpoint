@@ -28,7 +28,7 @@ export async function todas(db: SupabaseClient): Promise<Fila[]> {
     return { id: v.id, producto_id: v.producto_id, nombre: p.nombre + (d ? ` · ${d}` : ''), codigo: v.inventario?.codigo ?? '', precio: v.precio, oferta: v.oferta, stock: u.get(v.id) ?? 0, aviso: v.inventario?.aviso_minimo ?? 0, imagen: v.imagen ?? p.imagenes[0] ?? null, visible: p.visible, cotizar: p.cotizar, categoria: p.categoria, kit: k.has(v.producto_id), por_cantidad: p.por_cantidad } })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
 }
-export type Unidad = { id: string; pedido: string; codigo: string; producto: string; color: string; talla: string; personalizacion: string; cantidad: number; ordenes: string[]; cliente: string; estado: 'libre' | 'reservado' | 'dudoso'; nota: string }
+export type Unidad = { id: string; clave: string; pedido: string; codigo: string; producto: string; color: string; talla: string; personalizacion: string; cantidad: number; ordenes: string[]; cliente: string; estado: 'libre' | 'reservado' | 'dudoso'; nota: string }
 export const ESTADO_UNIDAD: Record<string, string> = { libre: 'Libre', reservado: 'Reservado', dudoso: 'Por confirmar' }
 export const varianteDe = (u: Unidad) => [u.color, u.talla, u.personalizacion && `Personalizado: ${u.personalizacion}`].filter(Boolean).join(' / ')
 /** Importaciones que siguen en curso y sus unidades. Las archivadas no se muestran. */

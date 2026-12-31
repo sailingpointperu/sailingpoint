@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useState } from 'react'
-import { foto, usd } from '@/lib/reglas'
+import { foto, usd, vuelve } from '@/lib/reglas'
 import { agregarSiHay } from '@/lib/stock'
 import type { Tarjeta as T } from '@/lib/tipos'
 
@@ -22,7 +22,7 @@ export default function Tarjeta({ p, prioridad = false }: { p: T; prioridad?: bo
         <div className="tarjeta-pie">
           {p.cotizar || p.desde === null ? <span className="precio cotiza">Cotizar</span> : <span className="precio">{p.varios && <small>Desde </small>}{usd(p.desde)}{p.porMetro && <small> / m</small>}{p.antes && <s>{usd(p.antes)}</s>}</span>}
           {p.unica && p.hay && !p.cotizar && p.desde !== null && <button className="mas" aria-label={`Agregar ${p.nombre} al carrito`} onClick={async () => setCorto((await agregarSiHay({ id: p.unica!, slug: p.slug, nombre: p.nombre, detalle: '', imagen: p.imagen, precio: p.desde!, cantidad: 1, porMetro: p.porMetro })).error)}>+</button>}
-        </div>{corto && <p className="error corto" role="alert">{corto}</p>}
+        </div>{p.llega && <p className="vuelve">{vuelve(p.llega)}</p>}{corto && <p className="error corto" role="alert">{corto}</p>}
       </div>
     </article>
   )

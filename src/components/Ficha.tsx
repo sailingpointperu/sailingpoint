@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { pedirAviso } from '@/lib/acciones'
 import { articulo, medir } from '@/lib/medir'
-import { detalleVariante, foto, precioDe, precioPor, soles, usd, whatsapp } from '@/lib/reglas'
+import { detalleVariante, foto, precioDe, precioPor, soles, usd, whatsapp, proxima, vuelve } from '@/lib/reglas'
 import { agregarSiHay } from '@/lib/stock'
 import type { Catalogo, Producto } from '@/lib/tipos'
 import Cotizar from './Cotizar'
@@ -24,6 +24,7 @@ export default function Ficha({ p: original, barcos, ajustes }: { p: Producto; b
   const minimo = p.variantes.filter(x => x.precio !== null && casa(x, sel)).sort((a, b) => precioDe(a)! - precioDe(b)!)[0], ver = v ?? minimo
   const rebajas = (p.porCantidad ?? []).filter(t => ver?.precio != null && t.precio < precioDe(ver)!), tramo = v && rebajas.filter(t => t.desde <= n).at(-1)
   const hay = v ? v.hay : p.variantes.some(x => x.hay), agotada = !p.cotizar && (v ? !v.hay : !p.variantes.some(x => x.hay)), variosPrecios = !v && new Set(p.variantes.map(precioDe)).size > 1
+  const vienen = p.variantes.filter(x => x.llega && casa(x, sel)), llega = v ? v.llega : proxima(vienen)
   const elegir = (o: string, x: string) => { const s = { ...sel, [o]: sel[o] === x && !unicas[o] ? '' : x }; setSel(s); setFalta(false); setCorto(''); const f = p.variantes.find(q => q.imagen && s[o] && q.opciones[o] === s[o] && casa(q, s)) ?? p.variantes.find(q => q.imagen && s[o] && q.opciones[o] === s[o]); if (f?.imagen) setImg(f.imagen) }
   const fotos = [...new Set([...p.imagenes, ...p.variantes.map(x => x.imagen).filter(Boolean) as string[]])]
   const detalle = v ? detalleVariante(p, v.opciones) : ''
@@ -41,7 +42,7 @@ export default function Ficha({ p: original, barcos, ajustes }: { p: Producto; b
         {p.opciones.map(o => <fieldset key={o.id} className={falta && !sel[o.id] ? 'opcion falta' : 'opcion'}><legend>{o.nombre}{sel[o.id] && <>: <b>{o.valores.find(x => x.id === sel[o.id])?.nombre}</b></>}{falta && !sel[o.id] && <em>Elige una opción</em>}</legend>
           <div>{o.valores.map(x => { const ok = p.variantes.some(q => q.opciones[o.id] === x.id && (q.hay || p.cotizar) && p.opciones.every(k => k.id === o.id || !sel[k.id] || q.opciones[k.id] === sel[k.id])); return <button key={x.id} type="button" className={(o.tipo === 'color' ? 'color' : 'talla') + (ok ? '' : ' sin')} aria-pressed={sel[o.id] === x.id} aria-label={x.nombre + (ok ? '' : ', agotado')} title={x.nombre} onClick={() => elegir(o.id, x.id)}>{o.tipo === 'color' ? <i style={{ background: x.color ?? '#ccc' }} /> : x.nombre}</button> })}</div></fieldset>)}
         {p.cotizar ? <><Cotizar producto={p.id} detalle={detalle} /><a className="consulta" href={whatsapp(ajustes.whatsapp, `Hola, quiero cotizar: ${p.nombre}${detalle ? ` (${detalle})` : ''}.`)} target="_blank" rel="noreferrer"><Wsp t={20} /> O cotizar por WhatsApp</a></>
-          : agotada ? <div className="agotado-caja"><b>Agotado{v && p.variantes.length > 1 ? ' en esta opción' : ''}</b><p>Te avisamos cuando llegue o lo traemos a pedido.</p>
+          : agotada ? <div className="agotado-caja"><b>Agotado{v && p.variantes.length > 1 ? ' en esta opción' : ''}</b>{llega && <p className="vuelve">{vuelve(llega)}{!v && p.variantes.length > 1 && `: ${vienen.filter(x => x.llega === llega).map(x => detalleVariante(p, x.opciones)).join('; ')}`}</p>}<p>Te avisamos cuando llegue o lo traemos a pedido.</p>
             {aviso === 'ok' ? <p role="status">Listo, anotamos tu correo.</p> : <form onSubmit={async e => { e.preventDefault(); const r = await pedirAviso(p.id, String(new FormData(e.currentTarget).get('correo'))); setAviso(r.ok ? 'ok' : r.error) }}><input name="correo" type="email" required placeholder="Tu correo" aria-label="Tu correo" autoComplete="email" /><button className="boton">Avísame</button></form>}{aviso && aviso !== 'ok' && <p className="error" role="alert">{aviso}</p>}
             <details><summary className="boton claro ancho">Pedir a pedido</summary><Cotizar producto={p.id} detalle={detalle} titulo="Lo traemos para ti" /></details></div>
           : <><div className="compra"><div className="cantidad"><button type="button" aria-label="Menos" onClick={() => { setN(Math.max(1, n - 1)); setCorto('') }}>−</button><input type="number" min="1" max="1000" value={n} onChange={e => { setN(Math.max(1, Math.min(1000, Math.floor(Number(e.target.value)) || 1))); setCorto('') }} aria-label={p.porMetro ? 'Metros' : 'Cantidad'} /><button type="button" aria-label="Más" onClick={() => setN(Math.min(1000, n + 1))}>+</button>{p.porMetro && <span>metros</span>}</div>

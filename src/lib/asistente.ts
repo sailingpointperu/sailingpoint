@@ -6,7 +6,7 @@ import paginas from '../../datos/paginas.json'
 import { buscar, parecidos, plano } from './busqueda'
 import { indice, VELA } from './conocimiento'
 import { publico, type Saber } from './db'
-import { costoEnvio, detalleVariante, ESTADOS, precioDe, tarjeta, usd } from './reglas'
+import { costoEnvio, detalleVariante, ESTADOS, precioDe, tarjeta, usd, diaMes } from './reglas'
 import type { Catalogo, Producto, Tarjeta } from './tipos'
 
 export type Mensaje = { rol: 'cliente' | 'asistente'; texto: string }
@@ -22,7 +22,7 @@ export async function guardarConsulta(sal: Respuesta, c: Contexto, d: { resumen:
 const ficha = (p: Producto, completa = false) => ({
   slug: p.slug, nombre: p.nombre, marca: p.marca ?? undefined, barcos: p.barcos, homologado: p.homologado ?? undefined, segunda_mano: p.segunda || undefined, vendido_por_metro: p.porMetro || undefined,
   precio: p.cotizar ? 'se cotiza: el cliente deja su correo en la ficha del producto o escribe por WhatsApp' : usd(tarjeta(p).desde ?? 0), disponible: p.variantes.some(v => v.hay),
-  ...(completa ? { descripcion: p.descripcion.slice(0, 2500), caracteristicas: p.caracteristicas, ...(p.porCantidad?.length && !p.cotizar ? { precio_por_cantidad: p.porCantidad.map(t => `desde ${t.desde} de la misma opción: ${usd(t.precio)} cada ${p.porMetro ? 'metro' : 'unidad'}`) } : {}), opciones: p.variantes.slice(0, 60).map(v => ({ opcion: detalleVariante(p, v.opciones) || 'única', precio: v.precio === null ? 'cotizar' : usd(precioDe(v)!), disponible: v.hay })) } : {}),
+  ...(completa ? { descripcion: p.descripcion.slice(0, 2500), caracteristicas: p.caracteristicas, ...(p.porCantidad?.length && !p.cotizar ? { precio_por_cantidad: p.porCantidad.map(t => `desde ${t.desde} de la misma opción: ${usd(t.precio)} cada ${p.porMetro ? 'metro' : 'unidad'}`) } : {}), opciones: p.variantes.slice(0, 60).map(v => ({ opcion: detalleVariante(p, v.opciones) || 'única', precio: v.precio === null ? 'cotizar' : usd(precioDe(v)!), disponible: v.hay, ...(v.llega ? { vuelve_a_haber_desde: `${diaMes(v.llega)} (fecha estimada)` } : {}) })) } : {}),
 })
 
 const herramienta = (name: string, description: string, properties: Record<string, unknown>, required: string[]): Anthropic.Beta.BetaTool => ({ name, description, input_schema: { type: 'object', properties, required, additionalProperties: false } })
@@ -65,7 +65,7 @@ Cómo piensas
 - El índice del final dice todo lo que existe. Úsalo para elegir candidatos y ábrelos con ver_producto antes de afirmar medidas, tallas, compatibilidad, precio o disponibilidad. Compara varios cuando haya alternativas.
 - Da tu recomendación con el motivo y, si aplica, una alternativa más económica o mejor. Advierte si algo no le servirá, aunque se venda menos.
 - Piensa en el trabajo completo: si cambia una pieza, avisa qué más necesita para instalarla o usarla. Sugiere un complemento solo si de verdad hace falta.
-- Si está agotado, ofrece la mejor alternativa disponible, el aviso de stock de la ficha o consultar si se puede traer a pedido.
+- Si está agotado y la ficha trae vuelve_a_haber_desde, di esa fecha como estimada, sin prometerla ni decir cuántos vienen. Si no la trae, no hay fecha. Ofrece también la mejor alternativa disponible, el aviso de stock de la ficha o consultar si se puede traer a pedido.
 - Puedes explicar cómo armar, medir, cuidar o elegir equipo con conocimiento de vela conocido y estable. Dilo como orientación si no sale de la ficha.
 - Usa lo que el cliente ya dijo en la charla. No vuelvas a preguntarlo.
 

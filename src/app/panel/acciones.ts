@@ -34,7 +34,7 @@ export async function activar(correo: string, codigo: string, clave: string): Pr
 }
 export async function salirPanel() { const db = await sesion(); await db.auth.signOut({ scope: 'local' }); redirect('/panel/entrar') }
 
-const FUNCIONES = ['equipo_estado', 'equipo_separar', 'equipo_envio', 'equipo_stock', 'equipo_crear_pedido', 'equipo_masivo', 'equipo_invitar', 'equipo_orden', 'equipo_crm', 'equipo_cotizar', 'equipo_cotizacion_estado', 'equipo_cotizacion_ordenes', 'equipo_clave_sync', 'equipo_responder_reclamo', 'equipo_guardar_ficha'] as const
+const FUNCIONES = ['equipo_estado', 'equipo_separar', 'equipo_envio', 'equipo_stock', 'equipo_crear_pedido', 'equipo_masivo', 'equipo_invitar', 'equipo_orden', 'equipo_crm', 'equipo_cotizar', 'equipo_cotizacion_estado', 'equipo_cotizacion_ordenes', 'equipo_clave_sync', 'equipo_responder_reclamo', 'equipo_guardar_ficha', 'equipo_enlazar', 'equipo_fecha_web'] as const
 export async function llamar(fn: (typeof FUNCIONES)[number], args: Record<string, unknown>): Promise<R> {
   const { db } = await equipo(); if (!FUNCIONES.includes(fn)) return { ok: false, error: 'Acción no válida.' }
   const { data, error } = await db.rpc(fn, args); if (!error) refrescar(); return res(error, data)
